@@ -1,0 +1,75 @@
+<!doctype html>
+<html><head><title>Job Recommendations | Jobright AI</title></head>
+<body>
+<!-- A cut-down copy of jobright.ai's job list (Ant Design dropdowns), for the "Already Applied" step.
+     The real menu opens on click and lists Remove From List / Already Applied / Share / Report Issue. -->
+<div class="index_jobs-list-scrollable__oMkUx">
+  <div id="6ac9c7e3ab9efaee043a01f5" class="job-card-flag-classname index_job-card__oqX1M">
+    <div class="index_job-card-main__zhEkE">
+      <a href="/jobs/info/6ac9c7e3ab9efaee043a01f5"><h2>Full Stack Java Engineer</h2></a>
+      <div class="ant-space-compact ant-dropdown-button index_job-more-button__SZa1t">
+        <svg class="ant-dropdown-trigger" data-menu="more" width="16" height="16" aria-label="more-options"></svg>
+      </div>
+      <div class="index_actions__PaMtP">
+        <div class="ant-space-compact ant-dropdown-button">
+          <button class="ant-btn ant-dropdown-trigger" data-menu="interest" type="button">x</button>
+        </div>
+        <button class="ant-btn" type="button" onclick="window.__applyNow = true">APPLY NOW</button>
+      </div>
+    </div>
+  </div>
+  <div id="6ade7bbec5c64fa3d9cb81f3" class="job-card-flag-classname index_job-card__oqX1M">
+    <div class="index_job-card-main__zhEkE">
+      <a href="/jobs/info/6ade7bbec5c64fa3d9cb81f3"><h2>Senior Full-Stack Engineer</h2></a>
+      <div class="ant-space-compact ant-dropdown-button index_job-more-button__SZa1t">
+        <svg class="ant-dropdown-trigger" data-menu="more" width="16" height="16" aria-label="more-options"></svg>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+  window.__picked = [];
+  var MENUS = {
+    more: [['remove', 'Remove From List'], ['applied', 'Already Applied'], ['share', 'Share'], ['report', 'Report Issue']],
+    interest: [['not-interest', 'Not Interested'], ['dislike', 'Show fewer like this']],
+    header: [['applied', 'Already Applied'], ['not-interest', 'Not Interested'], ['report', 'Report Issue']]
+  };
+  var open = null;
+  function close() { if (open) { open.menu.classList.add('ant-dropdown-hidden'); open = null; } }
+  document.addEventListener('click', function (event) {
+    var item = event.target.closest('[role="menuitem"]');
+    if (item) {
+      var key = item.getAttribute('data-menu-id').split('-').slice(4).join('-');
+      var owner = open.owner;
+      window.__picked.push(key + ':' + (owner ? owner.id : 'page'));
+      close();
+      if (key === 'applied' && window.__confirm) {
+        var modal = document.createElement('div');
+        modal.className = 'ant-modal-wrap';
+        modal.innerHTML = '<div class="ant-modal"><p>Did you apply?</p><button id="no">Not yet</button><button id="yes">Yes</button></div>';
+        document.body.appendChild(modal);
+        modal.querySelector('#yes').addEventListener('click', function () {
+          window.__confirmed = true; modal.remove(); if (owner) owner.remove();
+        });
+        return;
+      }
+      if (key === 'applied' && owner) setTimeout(function () { owner.remove(); }, 200);
+      return;
+    }
+    var trigger = event.target.closest('.ant-dropdown-trigger');
+    if (!trigger) return;
+    if (open && open.trigger === trigger) { close(); return; }
+    close();
+    var menu = document.createElement('div');
+    menu.className = 'ant-dropdown';
+    var list = MENUS[trigger.getAttribute('data-menu')] || [];
+    menu.innerHTML = '<ul class="ant-dropdown-menu">' + list.map(function (entry) {
+      return '<li class="ant-dropdown-menu-item" role="menuitem" data-menu-id="rc-menu-uuid-1-' + entry[0] +
+        '"><span class="ant-dropdown-menu-title-content"><div>' + entry[1] + '</div></span></li>';
+    }).join('') + '</ul>';
+    // Like Ant Design: the menu appears a moment later, at the end of <body>.
+    setTimeout(function () { document.body.appendChild(menu); }, 120);
+    open = { trigger: trigger, menu: menu, owner: trigger.closest('.job-card-flag-classname') };
+  }, true);
+</script>
+</body></html>

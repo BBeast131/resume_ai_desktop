@@ -249,9 +249,13 @@ class GeneratedPage(QWidget):
             )
             chat.setEnabled(bool(row.chat_url))
             table.setCellWidget(index, 4, cell(chat))
-            table.setCellWidget(
-                index, 5, cell(CopyButton(lambda value=row.jd_url: value, tooltip=row.jd_url, compact=True))
+            link = CopyButton(
+                lambda value=row.jd_url: value,
+                tooltip=row.jd_url or "No job link: this job was added by hand",
+                compact=True,
             )
+            link.setEnabled(bool(row.jd_url))
+            table.setCellWidget(index, 5, cell(link))
             json_copy = button("Copy", "soft", tooltip="Copy the resume JSON")
             json_copy.clicked.connect(
                 lambda _checked=False, item=row, widget=json_copy: spawn(self._copy_json(item, widget))
@@ -441,10 +445,15 @@ class DetailDrawer(QFrame):
         documents = QHBoxLayout()
         self.pdf_button = button("PDF", "soft", "pdf", tooltip="Save the PDF to your Downloads folder")
         self.docx_button = button("DOCX", "soft", "docx", tooltip="Save the Word document to your Downloads folder")
+        self.letter_button = button(
+            "Cover letter", "soft", "pdf", tooltip="Save the cover letter (PDF) to your Downloads folder"
+        )
         self.pdf_button.clicked.connect(lambda _checked=False: self._download("pdf"))
         self.docx_button.clicked.connect(lambda _checked=False: self._download("docx"))
+        self.letter_button.clicked.connect(lambda _checked=False: self._download("letter"))
         documents.addWidget(self.pdf_button)
         documents.addWidget(self.docx_button)
+        documents.addWidget(self.letter_button)
         documents.addStretch(1)
         grid.addLayout(documents, 3, 1, 1, 3)
         layout.addLayout(grid)
@@ -452,7 +461,7 @@ class DetailDrawer(QFrame):
         self.tabs = QTabWidget()
         layout.addWidget(self.tabs, 1)
 
-        # Composed Resume: the PDF itself, as the web app renders it.
+        # Composed Resume: the PDF itself, rendered on this PC with the web app's template.
         preview = QWidget()
         preview_layout = QVBoxLayout(preview)
         preview_layout.setContentsMargins(8, 8, 8, 8)
@@ -524,6 +533,7 @@ class DetailDrawer(QFrame):
         self.jd_field.setCursorPosition(0)
         self.jd_text.setPlainText(row.jd_text or "")
         self.json_text.setPlainText(pretty_json(row.resume_json))
+        self.letter_button.setVisible(has_letter(row.resume_json))
         self.pdf_document.close()
         self.preview_note.setText("Rendering the resume…")
         self.tabs.setCurrentIndex(0)
@@ -551,6 +561,7 @@ class DetailDrawer(QFrame):
             self.row = full
             self.jd_text.setPlainText(full.jd_text or "")
             self.json_text.setPlainText(pretty_json(full.resume_json))
+            self.letter_button.setVisible(has_letter(full.resume_json))
         document = await self.page_.render(full or row, "pdf")
         if not shiboken6.isValid(self) or self.row is None or self.row.id != row.id:
             return
@@ -599,8 +610,20 @@ class DetailDrawer(QFrame):
 
     def _download(self, fmt: Format) -> None:
         if self.row is not None:
-            widget = self.pdf_button if fmt == "pdf" else self.docx_button
+            widget = {"pdf": self.pdf_button, "docx": self.docx_button}.get(fmt, self.letter_button)
             spawn(self.page_.download(self.row, fmt, widget))
+
+
+def has_letter(resume_json: str | None) -> bool:
+    """The record's resume carries a cover letter (lists load without the JSON: unknown counts as no)."""
+    if not resume_json or '"coverLetter"' not in resume_json:
+        return False
+    try:
+        data = json.loads(resume_json)
+    except ValueError:
+        return False
+    letter = data.get("coverLetter") if isinstance(data, dict) else None
+    return isinstance(letter, dict) and bool(letter.get("paragraphs"))
 
 
 def period_filter(

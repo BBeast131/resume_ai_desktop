@@ -6,6 +6,7 @@ survive restarts. Nothing here ever touches the user's own Chrome.
 
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 
@@ -17,22 +18,70 @@ from PySide6.QtWebEngineCore import (
     QWebEngineSettings,
 )
 
-from app.config import resource_path, user_data_dir
+from app.config import app_data_dir, resource_path, user_data_dir
 
 #: ChatGPT only writes its reply into the page while the page is painted; these
-#: stop Chromium throttling a tab that is covered or in the background.
+#: stop Chromium throttling a tab that is covered, minimized, on another virtual
+#: desktop or in the background (see also js/keepalive.js).
 CHROMIUM_FLAGS = (
     "--disable-renderer-backgrounding",
     "--disable-background-timer-throttling",
     "--disable-backgrounding-occluded-windows",
 )
+#: With "background tabs at full speed" off, only this one stays: hidden job-board tabs slow down
+#: like in Chrome, and ChatGPT's tab keeps rendering through keepalive.js and BrowserTab.keep_active.
+LEAN_FLAGS = ("--disable-backgrounding-occluded-windows",)
+
+#: The browser's disk cache stops growing here (sign-ins and site data are kept apart and never trimmed).
+HTTP_CACHE_MAX_BYTES = 256 * 1024 * 1024
+
+#: App-wide browser choices, read before the window exists (Settings writes them).
+BROWSER_FLAGS_FILE = "browser_flags.json"
+
+
+def _flags_path() -> Path:
+    return app_data_dir() / BROWSER_FLAGS_FILE
+
+
+def background_full_speed() -> bool:
+    """Every hidden tab runs at full speed (the long-standing default)."""
+    try:
+        data = json.loads(_flags_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return True
+    return bool(data.get("backgroundFullSpeed", True)) if isinstance(data, dict) else True
+
+
+def set_background_full_speed(value: bool) -> None:
+    """Takes effect at the next start (Chromium reads its flags once)."""
+    try:
+        path = _flags_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"backgroundFullSpeed": bool(value)}), encoding="utf-8")
+    except OSError:
+        pass
+#: Chromium features switched off for the same reason (merged into one --disable-features).
+DISABLED_FEATURES = ("CalculateNativeWinOcclusion", "IntensiveWakeUpThrottling")
 
 
 def apply_chromium_flags() -> None:
     """Must run before QApplication is created."""
     current = os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", "")
-    missing = [flag for flag in CHROMIUM_FLAGS if flag not in current]
-    os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = " ".join([current, *missing]).strip()
+    parts = [part for part in current.split() if part]
+    wanted = CHROMIUM_FLAGS if background_full_speed() else LEAN_FLAGS
+    missing = [flag for flag in wanted if flag not in parts]
+    # Chromium keeps only the last --disable-features, so add ours to an existing one.
+    features: list[str] = []
+    kept: list[str] = []
+    for part in parts:
+        if part.startswith("--disable-features="):
+            features.extend(item for item in part.split("=", 1)[1].split(",") if item)
+        else:
+            kept.append(part)
+    features.extend(item for item in DISABLED_FEATURES if item not in features)
+    os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = " ".join(
+        [*kept, *missing, "--disable-features=" + ",".join(features)]
+    ).strip()
 
 
 def chrome_user_agent(profile: QWebEngineProfile) -> str:
@@ -63,6 +112,7 @@ def make_profile(user_id: str, parent: QObject, downloads_dir: Path | None = Non
     profile.setPersistentStoragePath(str(storage / "storage"))
     profile.setCachePath(str(storage / "cache"))
     profile.setHttpCacheType(QWebEngineProfile.HttpCacheType.DiskHttpCache)
+    profile.setHttpCacheMaximumSize(HTTP_CACHE_MAX_BYTES)
     profile.setPersistentCookiesPolicy(QWebEngineProfile.PersistentCookiesPolicy.ForcePersistentCookies)
     profile.setHttpUserAgent(chrome_user_agent(profile))
     profile.setHttpAcceptLanguage("en-US,en;q=0.9")
@@ -89,7 +139,26 @@ def make_profile(user_id: str, parent: QObject, downloads_dir: Path | None = Non
 
     profile.downloadRequested.connect(on_download)
     install_network_capture(profile)
+    install_keepalive(profile)
     return profile
+
+
+KEEPALIVE_NAME = "resume-ai-keepalive"
+
+
+def install_keepalive(profile: QWebEngineProfile) -> None:
+    """Keep ChatGPT writing its reply while the window is minimized, covered or on another
+    virtual desktop (see js/keepalive.js). Runs before ChatGPT's own scripts, top frame only."""
+    scripts = profile.scripts()
+    for existing in scripts.find(KEEPALIVE_NAME):
+        scripts.remove(existing)
+    script = QWebEngineScript()
+    script.setName(KEEPALIVE_NAME)
+    script.setSourceCode(resource_path("app", "automation", "js", "keepalive.js").read_text(encoding="utf-8"))
+    script.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentCreation)
+    script.setWorldId(QWebEngineScript.ScriptWorldId.MainWorld)
+    script.setRunsOnSubFrames(False)
+    scripts.insert(script)
 
 
 NETWORK_CAPTURE_NAME = "resume-ai-network-capture"

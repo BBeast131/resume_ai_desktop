@@ -17,8 +17,14 @@
  *     sending) once window.__raiBridgeCancel is true, and answers
  *     { status: 'cancelled' };
  *   - submitPrompt(prompt, { send: false }) inserts without sending;
+ *   - submitPrompt(prompt, { pauseMs }) sets the pause after each pasted chunk
+ *     (Settings > "Pause after each prompt slice"; 20 ms by default). Each chunk
+ *     is checked with a cheap length read (textContent, no layout) before the
+ *     next one, and pasted again only if it did not land;
  *   - readBeyond also returns the numbers behind its progress line;
- *   - detectBlocked() and composerReady().
+ *   - detectBlocked() and composerReady();
+ *   - detectBlocked() also reports a Cloudflare check shown OVER the working app;
+ *   - detectReplyError(): ChatGPT's own "something went wrong" / usage-limit notices.
  */
 (() => {
   async function submitPromptInPage(prompt, options) {
@@ -34,6 +40,8 @@
     ];
     const PASTE_CHUNK_LIMIT = 8e3;
     const EXEC_COMMAND_SAFE_LIMIT = 2e4;
+    const rawPause = Number(options && options.pauseMs);
+    const PASTE_PAUSE_MS = Number.isFinite(rawPause) ? Math.max(0, Math.min(2e3, rawPause)) : 20;
     const SEND_SELECTORS = [
       'button[data-testid="send-button"]',
       "#composer-submit-button",
@@ -76,7 +84,7 @@
       return { status: signedOut ? "not-signed-in" : "composer-not-found" };
     }
     const hadFocus = document.hasFocus();
-    await wait(700);
+    await wait(400);
     if (cancelled()) return { status: "cancelled" };
     function placeCaret(el) {
       try {
@@ -113,6 +121,9 @@
     } else {
       const attempts = [];
       const currentText = () => (composer.innerText ?? composer.textContent ?? "").trim();
+      // Between chunks only "did it grow?" matters: textContent needs no layout pass,
+      // which innerText does on every call (slow once the box holds tens of thousands of characters).
+      const quickLength = () => (composer.textContent ?? "").length;
       const findInlineChipControl = () => {
         const scope = composer.closest("form") ?? document.body;
         const controls = Array.from(
@@ -186,17 +197,18 @@
               return { status: "cancelled", diagnostic: `chunked:${index}/${chunks.length}` };
             }
             report("pasting", { chunk: index + 1, chunks: chunks.length });
-            const before = currentText().length;
+            const before = quickLength();
             for (let attempt = 0; attempt < 4; attempt += 1) {
               pasteChunk(chunk);
-              await wait(50);
-              if (currentText().length > before || chunk.trim().length === 0) break;
+              await wait(PASTE_PAUSE_MS);
+              if (quickLength() > before || chunk.trim().length === 0) break;
+              // Not there yet: give ChatGPT longer before pasting again (a late paste plus a retry would double it).
               await wait(300);
-              if (currentText().length > before || findInlineChipControl()) break;
+              if (quickLength() > before || findInlineChipControl()) break;
               retries += 1;
             }
           }
-          await wait(250);
+          await wait(150);
           attempts.push(
             `chunked:${chunks.length}x:${currentText().length}/${expected}${retries ? `:retried${retries}` : ""}`
           );
@@ -271,7 +283,7 @@
       return { status: "ok", diagnostic, sent: false };
     }
     report("sending");
-    await wait(400);
+    await wait(250);
     const findEnabledSendButton = () => {
       for (const selector of SEND_SELECTORS) {
         const button = document.querySelector(selector);
@@ -339,7 +351,8 @@
   function countNonEmptyRepliesInPage() {
     try {
       const all = (selector) => Array.from(document.querySelectorAll(selector));
-      const hasText = (el) => (el.textContent ?? "").trim().length > 0;
+      // The screen-reader heading ("ChatGPT said:") alone is not a reply: its body is not drawn yet.
+      const hasText = (el) => (el.textContent ?? "").replace(/^\s*(ChatGPT|You) said:?/i, "").trim().length > 0;
       const layouts = [
         () => all('[data-message-author-role="assistant"]'),
         () => all(
@@ -392,6 +405,9 @@
           if (node.nodeType !== 1) return;
           const el = node;
           if (el.getAttribute("data-markdown-copy") === "exclude" || el.tagName === "svg") return;
+          // Screen-reader-only labels ("ChatGPT said:") are not part of the reply.
+          if (el.classList && el.classList.contains("sr-only")) return;
+          if (/^H[1-6]$/.test(el.tagName) && /^\s*(ChatGPT|You) said:?\s*$/i.test(el.textContent ?? "")) return;
           if (el.tagName === "BR") {
             out += "\n";
             return;
@@ -475,6 +491,9 @@
           if (node.nodeType !== 1) return;
           const el = node;
           if (el.getAttribute("data-markdown-copy") === "exclude" || el.tagName === "svg") return;
+          // Screen-reader-only labels ("ChatGPT said:") are not part of the reply.
+          if (el.classList && el.classList.contains("sr-only")) return;
+          if (/^H[1-6]$/.test(el.tagName) && /^\s*(ChatGPT|You) said:?\s*$/i.test(el.textContent ?? "")) return;
           if (el.tagName === "BR") {
             out += "\n";
             return;
@@ -609,6 +628,21 @@
       ];
       const hasComposer = COMPOSER_SELECTORS.some((selector) => visible(document.querySelector(selector)));
 
+      // A Cloudflare check shown over the working app (the composer is still there). The app
+      // always carries a hidden Turnstile frame, so only a visible one of real size counts.
+      const sizeable = (el) => {
+        if (!visible(el)) return false;
+        const rect = el.getBoundingClientRect();
+        const style = window.getComputedStyle(el);
+        return rect.width >= 120 && rect.height >= 40 && style.visibility !== "hidden" && style.opacity !== "0";
+      };
+      const overlay = Array.from(
+        document.querySelectorAll(
+          'iframe[src*="challenges.cloudflare.com"], #cf-chl-widget, .cf-turnstile, #challenge-stage, #challenge-form'
+        )
+      ).some(sizeable);
+      if (overlay) return "challenge";
+
       // A challenge page replaces the whole app, so it never has a composer.
       // (The signed-in app itself loads Cloudflare scripts and a hidden
       // Turnstile frame, which is why those alone do not count.)
@@ -644,6 +678,34 @@
     }
   }
 
+  /**
+   * ChatGPT's own notice that the reply failed ("Something went wrong…", "There was an
+   * error generating a response", "Network error") → "error", or that the usage limit is
+   * reached → "limit"; null otherwise. Only notices outside the messages themselves count,
+   * so a resume that happens to contain these words is never mistaken for one.
+   */
+  function detectReplyErrorInPage() {
+    try {
+      const LIMIT = /you('|’)ve (hit|reached) (your|the|our) .{0,40}(limit|cap)|usage (limit|cap) (reached|exceeded)|too many requests/i;
+      const ERROR = /something went wrong|there was an error generating|error generating (a|the|your) response|network error|an error occurred|error in (the )?message stream|conversation not found|unable to load conversation|hmm\.*\s*something seems to have gone wrong/i;
+      const MESSAGE = '[data-message-author-role], [data-user-message-bubble], [data-markdown-text-style], [contenteditable="true"], pre, code';
+      const candidates = document.querySelectorAll(
+        '[role="alert"], [class*="text-token-text-error"], [class*="text-red"], [class*="border-red"], [class*="error"], [data-testid*="error"], [role="status"]'
+      );
+      let found = null;
+      for (const el of Array.from(candidates)) {
+        if (el.getClientRects().length === 0 || el.closest(MESSAGE)) continue;
+        const text = (el.textContent || "").replace(/\s+/g, " ").trim();
+        if (!text || text.length > 600) continue;
+        if (LIMIT.test(text)) return "limit";
+        if (ERROR.test(text)) found = "error";
+      }
+      return found;
+    } catch {
+      return null;
+    }
+  }
+
   window.__RAI_BRIDGE__ = {
     submitPrompt: submitPromptInPage,
     countReplies: countNonEmptyRepliesInPage,
@@ -651,6 +713,7 @@
     readLatest: readLatestReplyInPage,
     looksLikeCompleteJson,
     detectBlocked: detectBlockedInPage,
+    detectReplyError: detectReplyErrorInPage,
     composerReady: composerReadyInPage,
   };
   return true;

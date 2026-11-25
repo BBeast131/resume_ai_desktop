@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import sys
+import time
 from logging.handlers import RotatingFileHandler
 
 from app.browser.profile import apply_chromium_flags
@@ -40,6 +41,7 @@ from app.services.documents import DocumentService  # noqa: E402
 from app.services.settings import Settings  # noqa: E402
 from app.sync.api_client import ApiError, WebApi  # noqa: E402
 from app.sync.engine import SyncEngine  # noqa: E402
+from app.sync.supabase_rpc import SupabaseRpc  # noqa: E402
 from app.ui.auth_window import AuthWindow  # noqa: E402
 from app.ui.context import AppContext, spawn  # noqa: E402
 from app.ui.main_window import MainWindow  # noqa: E402
@@ -78,6 +80,7 @@ class Controller:
         self.ctx: AppContext | None = None
         self.database: Database | None = None
         self.profile: QWebEngineProfile | None = None
+        self.rpc: SupabaseRpc | None = None
 
     # -- start-up ------------------------------------------------------------------
 
@@ -136,27 +139,41 @@ class Controller:
     # -- the main window --------------------------------------------------------------
 
     def open_main(self, user: UserProfile) -> None:
+        started = time.perf_counter()
+        marks: list[str] = []
+
+        def mark(name: str) -> None:
+            marks.append(f"{name}={int((time.perf_counter() - started) * 1000)}")
+
         settings = Settings(self.config, user.id)
         self.database = Database.for_user(user.id)
+        mark("database")
         store = Store(self.database)
         api = WebApi(settings.web_app_url, self.auth)
+        # Sync goes straight to Supabase with the signed-in session, and PDF/DOCX files are made
+        # here; the web app is only used for the AI job check and the admin views.
+        self.rpc = SupabaseRpc(self.config, self.auth)
         self.profile = self._make_profile(user, settings)
+        mark("browser_profile")
         self.ctx = AppContext(
             config=self.config,
             settings=settings,
             auth=self.auth,
             api=api,
             store=store,
-            sync=SyncEngine(store, api),
-            documents=DocumentService(api, user.id),
+            sync=SyncEngine(store, self.rpc, device_id=settings.device_id),
+            documents=DocumentService(user.id, self.rpc.active_template),
             user=user,
             web_profile=self.profile,
         )
         self.ctx.load_cached_server_config()
         self.window = MainWindow(self.ctx)
+        mark("window")
         self.window.logout_requested.connect(lambda: spawn(self.logout()))
         self.window.show()
+        mark("shown")
         log.info("main.opened version=%s", APP_VERSION)
+        log.info("startup.phases %s", " ".join(marks))
         spawn(self._after_open())
 
     def _make_profile(self, user: UserProfile, settings: Settings) -> QWebEngineProfile:
@@ -169,13 +186,11 @@ class Controller:
         ctx, window = self.ctx, self.window
         if ctx is None or window is None:
             return
-        await ctx.refresh_server_config()
         try:
-            account = await ctx.api.get_account()
+            profile: dict[str, object] | None = await ctx.sync.account()
         except ApiError:
-            account = {}
-        profile = account.get("profile") if isinstance(account, dict) else None
-        if isinstance(profile, dict):
+            profile = None
+        if isinstance(profile, dict) and profile:
             # The role decides whether the Admin tab is shown. The server checks it again on every admin request.
             role = str(profile.get("role") or "user")
             name = str(profile.get("fullName") or "") or ctx.user.full_name
@@ -207,6 +222,9 @@ class Controller:
         self._release(window)
         if ctx is not None:
             await ctx.api.close()
+        rpc, self.rpc = self.rpc, None
+        if rpc is not None:
+            await rpc.close()
         await auth.close()
         self.show_login()
 

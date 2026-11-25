@@ -4,6 +4,7 @@ from PyInstaller.utils.hooks import collect_data_files
 
 datas = [
     ("app/automation/js/*.js", "app/automation/js"),
+    ("app/documents/fonts/*.afm", "app/documents/fonts"),
     ("app/data/alembic", "app/data/alembic"),
     ("app/assets/icon.ico", "app/assets"),
     ("app/assets/icon.png", "app/assets"),

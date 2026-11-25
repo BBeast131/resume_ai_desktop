@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import Boolean, CheckConstraint, Float, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import BigInteger, Boolean, CheckConstraint, Float, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from app.data.types import UtcIso, new_id, utcnow
@@ -167,5 +167,9 @@ class SyncState(Base):
     server_cursor: Mapped[str | None] = mapped_column(Text)
     #: How far the shared job list has been read (the server's sequence number).
     shared_cursor: Mapped[int | None] = mapped_column(Integer)
+    #: What the shared job list gives this profile: "all" (approved) or "own"; empty = not known yet.
+    shared_scope: Mapped[str | None] = mapped_column(String(8))
+    #: The direct sync's bookmark: the highest change number read from Supabase (None: never).
+    own_cursor: Mapped[int | None] = mapped_column(BigInteger)
 
     __table_args__ = (CheckConstraint("id = 1", name="sync_state_single_row"),)

@@ -32,6 +32,11 @@ from app.data.models import (
 from app.data.types import from_iso, new_id, utcnow
 from app.services.dedupe import job_key
 
+#: Marks a saved job taken out because this profile may only see its own finds from the shared
+#: list. The web app does not pass such a removal on to the profile's other PCs. Same text as
+#: DESKTOP_SHARED_ACCESS_REMOVED in the web app's resume-schema package.
+SHARED_ACCESS_REMOVED = "Not shared with this profile"
+
 SaveOutcome = Literal["saved", "restored", "duplicate_saved", "duplicate_generated"]
 DateField = Literal["created_at", "applied_at", "shortlisted_at", "rejected_at"]
 
@@ -468,9 +473,29 @@ class Store:
             return 0
 
         with self.database.session() as session:
-            known = set(session.scalars(select(SavedJob.url_key).where(SavedJob.url_key.in_(list(candidates)))))
+            existing = {
+                row.url_key: row
+                for row in session.scalars(select(SavedJob).where(SavedJob.url_key.in_(list(candidates))))
+            }
+            known = set(existing)
             rows: list[dict[str, Any]] = []
+            restored = 0
             for key, job in candidates.items():
+                previous = existing.get(key)
+                if (
+                    previous is not None
+                    and previous.deleted_at is not None
+                    and previous.attention_reason == SHARED_ACCESS_REMOVED
+                    and key not in context.generated_urls
+                ):
+                    # Taken out when this profile could only see its own finds; approved again now.
+                    previous.deleted_at = None
+                    previous.attention_reason = None
+                    previous.shared = not bool(job.get("mine"))
+                    previous.updated_at = at
+                    previous.dirty = True
+                    restored += 1
+                    continue
                 if key in known or key in context.generated_urls:
                     continue
                 identity = job_key(job.get("company"), job.get("role"))
@@ -492,12 +517,55 @@ class Store:
                         "updated_at": at,
                         "dirty": True,
                         "published_at": at,
-                        "shared": True,
+                        # This profile's own find from another of its PCs is not "shared".
+                        "shared": not bool(job.get("mine")),
                     }
                 )
             if rows:
                 session.execute(insert(SavedJob), rows)
-        return len(rows)
+        return len(rows) + restored
+
+    def shared_job_keys(self) -> list[str]:
+        """Jobs in the list that came from the shared list (not yet confirmed as this profile's own)."""
+        with self.database.session() as session:
+            return list(
+                session.scalars(
+                    select(SavedJob.url_key).where(SavedJob.deleted_at.is_(None), SavedJob.shared.is_(True))
+                )
+            )
+
+    def apply_shared_ownership(self, mine: Iterable[str], foreign: Iterable[str], now: datetime | None = None) -> int:
+        """This profile may only see its own finds: its own lose the Shared mark, other people's
+        leave the list. Returns how many left.
+
+        A removed job is marked so that a removal does not spread to this profile's other PCs
+        as if it had been removed by hand, and so it comes back if access is approved later.
+        """
+        at = now or utcnow()
+        mine_keys, foreign_keys = list(set(mine)), list(set(foreign))
+        removed = 0
+        with self.database.session() as session:
+            for start in range(0, len(mine_keys), 500):
+                session.execute(
+                    update(SavedJob)
+                    .where(SavedJob.url_key.in_(mine_keys[start : start + 500]), SavedJob.shared.is_(True))
+                    .values(shared=False)
+                )
+            for start in range(0, len(foreign_keys), 500):
+                result = cast(
+                    CursorResult[Any],
+                    session.execute(
+                        update(SavedJob)
+                        .where(
+                            SavedJob.url_key.in_(foreign_keys[start : start + 500]),
+                            SavedJob.deleted_at.is_(None),
+                            SavedJob.shared.is_(True),
+                        )
+                        .values(deleted_at=at, updated_at=at, dirty=True, attention_reason=SHARED_ACCESS_REMOVED)
+                    ),
+                )
+                removed += result.rowcount or 0
+        return removed
 
     def set_attention(self, job_id: str, reason: str | None, now: datetime | None = None) -> None:
         """Set a job aside ("page needs sign-in"), or clear the flag with `None`."""
@@ -577,6 +645,24 @@ class Store:
                 job.attention_reason = None
             job.updated_at = at
             job.dirty = True
+
+    def unskip_saved_jobs(self, job_ids: Sequence[str], now: datetime | None = None) -> int:
+        """Put skipped jobs back in the queue (their skipped-log entries stay). Returns how many."""
+        if not job_ids:
+            return 0
+        at = now or utcnow()
+        count = 0
+        with self.database.session() as session:
+            for job_id in job_ids:
+                job = session.get(SavedJob, job_id)
+                if job is None or job.skip_reason is None:
+                    continue
+                job.skip_reason = None
+                job.skipped_at = None
+                job.updated_at = at
+                job.dirty = True
+                count += 1
+        return count
 
     def list_skips(self, limit: int = 200) -> list[SkippedJob]:
         with self.database.session() as session:
@@ -1030,13 +1116,13 @@ class Store:
             if not keys and not identities:
                 return 0
             remove: list[tuple[str, str, str | None, str | None]] = []
-            for job_id, url, key, company, role in session.execute(
+            for job_id, job_url, job_url_key, job_company, job_role in session.execute(
                 select(SavedJob.id, SavedJob.url, SavedJob.url_key, SavedJob.company, SavedJob.role).where(
                     SavedJob.deleted_at.is_(None)
                 )
             ):
-                if key in keys or job_key(company, role) in identities:
-                    remove.append((job_id, url, company, role))
+                if job_url_key in keys or job_key(job_company, job_role) in identities:
+                    remove.append((job_id, job_url, job_company, job_role))
             for start in range(0, len(remove), 500):
                 chunk_rows = remove[start : start + 500]
                 session.execute(
@@ -1063,24 +1149,47 @@ class Store:
 
     def apply_remote_removals(self, urls: Iterable[str], now: datetime | None = None) -> int:
         """Remove jobs this profile removed (or generated) on another PC. Returns how many."""
-        keys = {key for key in (_key_of(url) for url in urls) if key}
-        if not keys:
-            return 0
+        return self.apply_removed_jobs([{"url": url} for url in urls], now)
+
+    def apply_removed_jobs(self, items: Iterable[dict[str, Any]], now: datetime | None = None) -> int:
+        """Remove the saved jobs the server reports as removed: by this profile on another PC, or
+        because this profile may only see its own finds (reason SHARED_ACCESS_REMOVED, kept on the
+        row so the job comes back if an administrator approves the profile later).
+
+        Each item names the job by `urlKey` (a job typed in by hand has no link) or by `url`.
+        Returns how many jobs left this PC's list.
+        """
+        plain: set[str] = set()
+        withdrawn: set[str] = set()
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            key = str(item.get("urlKey") or "") or _key_of(item.get("url")) or ""
+            if not key:
+                continue
+            (withdrawn if item.get("reason") == SHARED_ACCESS_REMOVED else plain).add(key)
         at = now or utcnow()
         removed = 0
         with self.database.session() as session:
-            key_list = list(keys)
-            for start in range(0, len(key_list), 500):
-                result = cast(
-                    CursorResult[Any],
-                    session.execute(
-                        update(SavedJob)
-                        .where(SavedJob.url_key.in_(key_list[start : start + 500]), SavedJob.deleted_at.is_(None))
-                        # Sent back too, so the web shows this PC's copy as removed as well.
-                        .values(deleted_at=at, updated_at=at, dirty=True)
-                    ),
-                )
-                removed += result.rowcount or 0
+            for keys, values in (
+                # Sent back too, so the server shows this PC's copy as removed as well.
+                (plain, {"deleted_at": at, "updated_at": at, "dirty": True}),
+                (
+                    withdrawn,
+                    {"deleted_at": at, "updated_at": at, "dirty": True, "attention_reason": SHARED_ACCESS_REMOVED},
+                ),
+            ):
+                key_list = list(keys)
+                for start in range(0, len(key_list), 500):
+                    result = cast(
+                        CursorResult[Any],
+                        session.execute(
+                            update(SavedJob)
+                            .where(SavedJob.url_key.in_(key_list[start : start + 500]), SavedJob.deleted_at.is_(None))
+                            .values(**values)
+                        ),
+                    )
+                    removed += result.rowcount or 0
         return removed
 
     def sync_state(self) -> SyncState:

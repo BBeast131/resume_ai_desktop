@@ -23,6 +23,7 @@ dev = [
     "ruff>=0.6",
     "mypy>=1.11",
     "pyinstaller>=6.10",
+    "psycopg[binary]>=3.2",
 ]
 
 [tool.uv]
@@ -50,7 +51,7 @@ filterwarnings = ["ignore::DeprecationWarning"]
 [tool.mypy]
 python_version = "3.12"
 strict = true
-files = ["app/config.py", "app/data", "app/sync", "app/services", "app/automation/prompt.py", "app/automation/chat_url.py", "app/automation/job_rules.py"]
+files = ["app/config.py", "app/data", "app/sync", "app/services", "app/documents", "app/automation/prompt.py", "app/automation/chat_url.py", "app/automation/job_rules.py", "app/automation/names.py"]
 exclude = ["app/data/alembic/"]
 ignore_missing_imports = true
 

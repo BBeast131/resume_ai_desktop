@@ -18,6 +18,7 @@ The app only READS the page. It never clicks Apply or submits anything.
 from __future__ import annotations
 
 import logging
+import uuid
 from dataclasses import dataclass, replace
 
 from PySide6.QtWebEngineCore import QWebEnginePage
@@ -25,7 +26,9 @@ from PySide6.QtWebEngineCore import QWebEnginePage
 from app.automation.evidence import fuse, page_evidence
 from app.automation.extractor import extract_page
 from app.automation.job_rules import MIN_JD_CHARS, blocked_toast, is_jobright_detail_url, saved_toast, site_of, url_key
+from app.automation.names import final_names
 from app.data.store import Store
+from app.services.dedupe import job_key
 from app.services.jobcheck import check_job
 from app.sync.api_client import WebApi
 
@@ -117,6 +120,7 @@ async def read_manual(page: QWebEnginePage, api: WebApi) -> ManualDraft:
             doubt = DOUBT_NOT_A_POSTING
         elif not check.has_job_description and len(jd_text) < MIN_JD_CHARS:
             doubt = DOUBT_NO_DESCRIPTION
+    role, company = final_names(role, company, url)
     draft = ManualDraft(
         url=url,
         source_site=source_for(url),
@@ -162,6 +166,74 @@ def save_manual(
         confidence=confidence,
     )
     log.info("manual.save outcome=%s source=%s jd_length=%d", result.outcome, source_for(url), len(jd_text))
+    if result.outcome == "duplicate_generated":
+        return ManualSaveResult("duplicate_generated", TOAST_ALREADY_GENERATED, "info")
+    if not result.saved:
+        return ManualSaveResult("duplicate_saved", TOAST_ALREADY_SAVED, "info")
+    return ManualSaveResult("saved", saved_toast(role, company), "success", result.job.id if result.job else None)
+
+
+# ---------------------------------------------------------------------------
+# Saved Jobs → Add job: a job typed in by hand
+# ---------------------------------------------------------------------------
+
+#: The job description a typed job may hold (the web app's limit).
+TYPED_JD_MAX = 50_000
+TOAST_LOOKS_SAVED = "A job with this company and role is already in Saved Jobs"
+TOAST_LOOKS_GENERATED = "A resume for this company and role was already generated"
+
+
+def typed_job_problem(url: str, role: str, company: str, jd_text: str) -> str | None:
+    """What is wrong with the Add job form, in plain words; None when it can be saved."""
+    url, role, company, jd_text = url.strip(), role.strip(), company.strip(), jd_text.strip()
+    missing = [name for name, value in (("company", company), ("role", role)) if not value]
+    if len(jd_text) < MIN_JD_CHARS:
+        missing.append(f"a job description (at least {MIN_JD_CHARS} characters)")
+    if missing:
+        return "Still needed: " + ", ".join(missing)
+    if url and not url.startswith(("http://", "https://")):
+        return "The job URL must start with http:// or https:// (or leave it empty)."
+    if len(url) > 2048:
+        return "The job URL is too long."
+    if len(company) > 160 or len(role) > 160:
+        return "Company and role must be 160 characters or fewer."
+    if len(jd_text) > TYPED_JD_MAX:
+        return f"The job description must be {TYPED_JD_MAX:,} characters or fewer."
+    return None
+
+
+def typed_job_lookalike(store: Store, role: str, company: str) -> str | None:
+    """A job without a link can't be matched by its page: warn when the same company and role is
+    already saved or generated. Returns the warning, or None."""
+    identity = job_key(company, role)
+    if identity is None:
+        return None
+    context = store.shared_import_context()
+    if identity in context.generated_keys:
+        return TOAST_LOOKS_GENERATED
+    if identity in context.saved_keys:
+        return TOAST_LOOKS_SAVED
+    return None
+
+
+def save_typed_job(store: Store, *, url: str, role: str, company: str, jd_text: str) -> ManualSaveResult:
+    """Add a job typed in by hand to Saved Jobs (source "manual"). With a link, the same duplicate
+    check as Job Search; without one, it gets a private key and is never put on the shared list."""
+    url, role, company, jd_text = url.strip(), role.strip(), company.strip(), jd_text.strip()
+    problem = typed_job_problem(url, role, company, jd_text)
+    if problem is not None:
+        return ManualSaveResult("invalid", problem, "warning")
+    key = url_key(url) if url else f"manual:{uuid.uuid4()}"
+    result = store.add_saved_job(
+        url=url,
+        url_key=key,
+        source_site="manual",
+        role=role[:160],
+        company=company[:160],
+        jd_text=jd_text,
+        confidence=None,
+    )
+    log.info("manual.typed outcome=%s with_link=%s jd_length=%d", result.outcome, bool(url), len(jd_text))
     if result.outcome == "duplicate_generated":
         return ManualSaveResult("duplicate_generated", TOAST_ALREADY_GENERATED, "info")
     if not result.saved:

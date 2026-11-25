@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import logging
+import time
+
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (
@@ -9,6 +12,8 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QHBoxLayout,
     QHeaderView,
+    QLineEdit,
+    QPlainTextEdit,
     QStackedWidget,
     QTableWidget,
     QTableWidgetItem,
@@ -16,11 +21,18 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app.automation.manual_save import (
+    ManualSaveResult,
+    save_typed_job,
+    typed_job_lookalike,
+    typed_job_problem,
+)
 from app.browser.browser import plain_tip
 from app.services.provider import DataProvider, JobRow
 from app.ui.context import AppContext
 from app.ui.widgets.common import (
     EmptyState,
+    Modal,
     PageHeader,
     SearchBox,
     ToastHost,
@@ -31,7 +43,67 @@ from app.ui.widgets.common import (
     labelled_combo,
 )
 
-SOURCE_LABELS = {"jobright": "JobRight", "hiring_cafe": "HiringCafe", "other": "Other"}
+SOURCE_LABELS = {"jobright": "JobRight", "hiring_cafe": "HiringCafe", "other": "Other", "manual": "Added by hand"}
+
+
+class AddJobDialog(Modal):
+    """Saved Jobs → Add job: a job found anywhere, typed in by hand."""
+
+    def __init__(self, parent: QWidget) -> None:
+        super().__init__(parent, 640)
+        self.add_title("Add a job", "It joins the queue like any saved job. The link is optional.")
+        self.body.addWidget(label("Job URL (optional)", "FieldLabel"))
+        self.url = QLineEdit()
+        self.url.setPlaceholderText("https://…")
+        self.body.addWidget(self.url)
+        self.body.addWidget(label("Company", "FieldLabel"))
+        self.company = QLineEdit()
+        self.company.setPlaceholderText("Company name")
+        self.body.addWidget(self.company)
+        self.body.addWidget(label("Role", "FieldLabel"))
+        self.role = QLineEdit()
+        self.role.setPlaceholderText("Job title")
+        self.body.addWidget(self.role)
+        self.body.addWidget(label("Job description", "FieldLabel"))
+        self.jd = QPlainTextEdit()
+        self.jd.setPlaceholderText("Paste the job description")
+        self.jd.setMinimumHeight(220)
+        self.body.addWidget(self.jd)
+        self.hint = label("", "Small", wrap=True)
+        self.body.addWidget(self.hint)
+        self.cancel = button("Cancel")
+        self.confirm = button("Confirm", "primary")
+        self.cancel.clicked.connect(self.reject)
+        self.confirm.clicked.connect(self.accept)
+        self.add_buttons(self.cancel, self.confirm)
+        for field in (self.url, self.company, self.role):
+            field.textChanged.connect(lambda _text: self._validate())
+        self.jd.textChanged.connect(self._validate)
+        self._validate()
+
+    def values(self) -> tuple[str, str, str, str]:
+        """(url, role, company, description) as typed, trimmed."""
+        return (
+            self.url.text().strip(),
+            self.role.text().strip(),
+            self.company.text().strip(),
+            self.jd.toPlainText().strip(),
+        )
+
+    def _validate(self) -> None:
+        url, role, company, jd = self.values()
+        problem = typed_job_problem(url, role, company, jd)
+        self.hint.setText(problem or f"{len(jd):,} characters")
+        self.confirm.setEnabled(problem is None)
+
+
+log = logging.getLogger(__name__)
+
+#: Rows whose chips and buttons are made before the table has been on screen.
+FIRST_BUILT_ROWS = 40
+#: Rows made beyond the visible ones, so a short scroll shows finished rows.
+BUILD_MARGIN_ROWS = 12
+
 COLUMNS = ["#", "Company", "Role", "Source", "Status", "Saved At", "Job URL", "Action"]
 
 
@@ -139,9 +211,15 @@ class SavedJobsPage(QWidget):
         self.check_duplicates = button("Check duplicates", "soft", "copy")
         self.check_duplicates.clicked.connect(self._check_duplicates)
         self.check_duplicates.setVisible(not provider.read_only)
-        layout.addWidget(
-            PageHeader("Saved Jobs", "Jobs saved from JobRight.ai and HiringCafe.com", self.check_duplicates)
+        self.add_job = button("Add job", "primary", "plus", icon_color="#FFFFFF")
+        self.add_job.setToolTip("Type in a job you found anywhere: link (optional), company, role, description")
+        self.add_job.clicked.connect(lambda _checked=False: self.open_add_job())
+        self.add_job.setVisible(not provider.read_only)
+        header = PageHeader(
+            "Saved Jobs", "Jobs saved from JobRight.ai and HiringCafe.com, or added by hand", self.add_job
         )
+        header.right.insertWidget(0, self.check_duplicates)
+        layout.addWidget(header)
 
         toolbar = QHBoxLayout()
         toolbar.setSpacing(10)
@@ -167,6 +245,8 @@ class SavedJobsPage(QWidget):
         self.checked: set[str] = set()
         self._anchor_row: int | None = None
         self._filling = False
+        #: Rows whose chips and buttons are not made yet (they are made when scrolled into view).
+        self._unbuilt: set[int] = set()
         self.selection_bar = QWidget()
         bar = QHBoxLayout(self.selection_bar)
         bar.setContentsMargins(0, 0, 0, 0)
@@ -197,6 +277,7 @@ class SavedJobsPage(QWidget):
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
         self.table.itemChanged.connect(self._item_changed)
         self.table.cellClicked.connect(self._cell_clicked)
+        self.table.verticalScrollBar().valueChanged.connect(lambda _value: self._build_visible())
         if provider.read_only:
             self.table.setColumnHidden(7, True)
         self.stack.addWidget(self.table)
@@ -235,72 +316,155 @@ class SavedJobsPage(QWidget):
         self._fill()
 
     def _fill(self) -> None:
+        """Every row's text now; the row's chips and buttons only once it scrolls into view.
+
+        Hundreds of jobs would otherwise mean thousands of styled widgets built at once (seconds
+        on a slow PC); a row's widgets are made the first time it is on screen.
+        """
+        started = time.perf_counter()
         table = self.table
         self._filling = True
-        table.setRowCount(0)
-        table.setRowCount(len(self.rows))
-        for index, job in enumerate(self.rows):
-            number = text_item(str(index + 1))
-            number.setData(Qt.ItemDataRole.UserRole, job.id)
-            if not self.provider.read_only:
-                number.setFlags(number.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-                number.setCheckState(Qt.CheckState.Checked if job.id in self.checked else Qt.CheckState.Unchecked)
-                number.setToolTip("Tick to select. Shift-click ticks a range.")
-            table.setItem(index, 0, number)
-            table.setItem(index, 1, text_item(job.company or "—"))
-            table.setItem(index, 2, text_item(job.role or "—"))
+        table.setUpdatesEnabled(False)
+        try:
+            table.setRowCount(0)
+            table.setRowCount(len(self.rows))
+            self._unbuilt = set(range(len(self.rows)))
+            for index, job in enumerate(self.rows):
+                number = text_item(str(index + 1))
+                number.setData(Qt.ItemDataRole.UserRole, job.id)
+                if not self.provider.read_only:
+                    number.setFlags(number.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+                    number.setCheckState(Qt.CheckState.Checked if job.id in self.checked else Qt.CheckState.Unchecked)
+                    number.setToolTip("Tick to select. Shift-click ticks a range.")
+                table.setItem(index, 0, number)
+                table.setItem(index, 1, text_item(job.company or "—"))
+                table.setItem(index, 2, text_item(job.role or "—"))
+                table.setItem(index, 5, text_item(format_datetime(job.created_at)))
+                if not job.url:
+                    # A job typed in by hand without a link.
+                    table.setItem(index, 6, text_item("—", "No link: this job was added by hand"))
+            self._build_visible(fit=False)
+        finally:
+            table.setUpdatesEnabled(True)
+            self._filling = False
+        self._update_selection_bar()
+        fit_columns(self.table, (1, 2))
+        log.info(
+            "ui.rebuild page=saved_jobs rows=%d ms=%d", len(self.rows), int((time.perf_counter() - started) * 1000)
+        )
 
-            source = label(SOURCE_LABELS.get(job.source_site, "Other"), "Chip")
-            if job.shared:
-                shared = label("Shared", "SharedChip")
-                shared.setToolTip("Found by another profile. Your list keeps its own progress on it.")
-                table.setCellWidget(index, 3, cell(source, shared))
-            else:
-                table.setCellWidget(index, 3, cell(source))
+    def _visible_rows(self) -> range:
+        table = self.table
+        count = table.rowCount()
+        height = table.viewport().height()
+        if not table.isVisible() or height <= 0:
+            return range(min(count, FIRST_BUILT_ROWS))
+        first = table.rowAt(0)
+        last = table.rowAt(height - 1)
+        first = 0 if first < 0 else first
+        last = count - 1 if last < 0 else last
+        return range(max(0, first - BUILD_MARGIN_ROWS), min(count, last + BUILD_MARGIN_ROWS + 1))
 
-            if job.attention_reason:
-                reason = job.attention_reason if len(job.attention_reason) <= 34 else job.attention_reason[:33] + "…"
-                badge = label(f"Needs attention: {reason}", "AttentionBadge")
-                badge.setToolTip(
-                    f"This job was set aside: {plain_tip(job.attention_reason)}. Run the generator in Human "
-                    "Check mode to handle it, or tick “Include jobs needing attention” when you start."
-                )
-                table.setCellWidget(index, 4, cell(badge))
-            elif job.skip_reason:
-                reason = job.skip_reason if len(job.skip_reason) <= 34 else job.skip_reason[:33] + "…"
-                badge = label(f"Skipped: {reason}", "SkippedBadge")
-                badge.setToolTip(
-                    f"A generation run skipped this job: {plain_tip(job.skip_reason)}. It is left out of runs; "
-                    "tick “Retry skipped jobs” when you start to try it again, or remove it."
-                )
-                table.setCellWidget(index, 4, cell(badge))
-            else:
-                table.setItem(index, 4, text_item(""))
+    def _build_visible(self, fit: bool = True) -> None:
+        """Make the chips and buttons of the rows on screen (and a few around them) that have none yet."""
+        if not self._unbuilt:
+            return
+        built = False
+        for index in self._visible_rows():
+            if index in self._unbuilt and index < len(self.rows):
+                self._unbuilt.discard(index)
+                self._row_widgets(index, self.rows[index])
+                built = True
+        if built and fit:
+            fit_columns(self.table, (1, 2))
 
-            table.setItem(index, 5, text_item(format_datetime(job.created_at)))
+    def _row_widgets(self, index: int, job: JobRow) -> None:
+        table = self.table
+        source = label(SOURCE_LABELS.get(job.source_site, "Other"), "Chip")
+        if job.shared:
+            shared = label("Shared", "SharedChip")
+            shared.setToolTip("Found by another profile. Your list keeps its own progress on it.")
+            table.setCellWidget(index, 3, cell(source, shared))
+        else:
+            table.setCellWidget(index, 3, cell(source))
 
-            copy = button("Copy", "soft", "copy", tooltip=plain_tip(job.url), icon_px=13)
-            copy.clicked.connect(lambda _checked=False, url=job.url, widget=copy: self._copy(url, widget))
-            widgets: list[QWidget] = [copy]
-            if not self.provider.read_only:
-                open_button = button("", "ghost", "external", tooltip="Open in Job Search browser")
-                open_button.clicked.connect(lambda _checked=False, url=job.url: self.open_in_job_search.emit(url))
-                widgets.append(open_button)
-            table.setCellWidget(index, 6, cell(*widgets))
+        if job.attention_reason:
+            reason = job.attention_reason if len(job.attention_reason) <= 34 else job.attention_reason[:33] + "…"
+            badge = label(f"Needs attention: {reason}", "AttentionBadge")
+            badge.setToolTip(
+                f"This job was set aside: {plain_tip(job.attention_reason)}. Run the generator in Human "
+                "Check mode to handle it, or tick “Include jobs needing attention” when you start."
+            )
+            table.setCellWidget(index, 4, cell(badge))
+        elif job.skip_reason:
+            reason = job.skip_reason if len(job.skip_reason) <= 34 else job.skip_reason[:33] + "…"
+            badge = label(f"Skipped: {reason}", "SkippedBadge")
+            badge.setToolTip(
+                f"A generation run skipped this job: {plain_tip(job.skip_reason)}. It is left out of runs; "
+                "tick “Retry skipped jobs” when you start to try it again, or remove it."
+            )
+            table.setCellWidget(index, 4, cell(badge))
+        else:
+            table.setItem(index, 4, text_item(""))
 
+        if not job.url:
             if not self.provider.read_only:
                 remove = button("", "dangerGhost", "trash", tooltip="Remove")
                 remove.clicked.connect(lambda _checked=False, item=job: self._remove([item]))
                 table.setCellWidget(index, 7, cell(remove, align=Qt.AlignmentFlag.AlignCenter))
-        self._filling = False
-        self._update_selection_bar()
-        fit_columns(self.table, (1, 2))
+            return
+        copy = button("Copy", "soft", "copy", tooltip=plain_tip(job.url), icon_px=13)
+        copy.clicked.connect(lambda _checked=False, url=job.url, widget=copy: self._copy(url, widget))
+        widgets: list[QWidget] = [copy]
+        if not self.provider.read_only:
+            open_button = button("", "ghost", "external", tooltip="Open in Job Search browser")
+            open_button.clicked.connect(lambda _checked=False, url=job.url: self.open_in_job_search.emit(url))
+            widgets.append(open_button)
+        table.setCellWidget(index, 6, cell(*widgets))
+
+        if not self.provider.read_only:
+            remove = button("", "dangerGhost", "trash", tooltip="Remove")
+            remove.clicked.connect(lambda _checked=False, item=job: self._remove([item]))
+            table.setCellWidget(index, 7, cell(remove, align=Qt.AlignmentFlag.AlignCenter))
 
     def resizeEvent(self, event) -> None:  # noqa: N802
         super().resizeEvent(event)
-        QTimer.singleShot(0, self, lambda: fit_columns(self.table, (1, 2)))
+        QTimer.singleShot(0, self, self._after_resize)
+
+    def showEvent(self, event) -> None:  # noqa: N802
+        super().showEvent(event)
+        QTimer.singleShot(0, self, self._build_visible)
+
+    def _after_resize(self) -> None:
+        self._build_visible(fit=False)
+        fit_columns(self.table, (1, 2))
 
     # -- actions ---------------------------------------------------------------------
+
+    def open_add_job(self) -> AddJobDialog | None:
+        if self.provider.read_only:
+            return None
+        dialog = AddJobDialog(self)
+        dialog.accepted.connect(lambda: self.add_typed_job(*dialog.values()))
+        dialog.open()
+        return dialog
+
+    def add_typed_job(
+        self, url: str, role: str, company: str, jd_text: str, *, confirmed: bool = False
+    ) -> ManualSaveResult | None:
+        """Save a job typed in by hand. Without a link, a job with the same company and role asks first."""
+        if not url and not confirmed:
+            lookalike = typed_job_lookalike(self.ctx.store, role, company)
+            if lookalike is not None and not confirm(
+                self, "Add this job anyway?", f"{lookalike}. Add this one as well?", "Save anyway"
+            ):
+                return None
+        result = save_typed_job(self.ctx.store, url=url, role=role, company=company, jd_text=jd_text)
+        self.toasts.show(result.toast, result.kind)
+        if result.saved:
+            self.ctx.changed("jobs")
+            self.refresh()
+        return result
 
     def set_run_active(self, active: bool) -> None:
         """A generation run is working through this list: the duplicate check waits for it."""

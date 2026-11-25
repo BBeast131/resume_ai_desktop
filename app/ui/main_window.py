@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
+import logging
+import time
 from typing import Any
 
 from PySide6.QtCore import QEasingCurve, QParallelAnimationGroup, QPropertyAnimation, QSize, Qt, QTimer, Signal
@@ -33,6 +36,8 @@ from app.ui.pages.saved_jobs import SavedJobsPage
 from app.ui.theme import SIDEBAR_COLLAPSED, SIDEBAR_EXPANDED, tokens
 from app.ui.widgets.common import ToastHost, button, confirm, format_datetime, label, repolish
 
+log = logging.getLogger(__name__)
+
 NAV = [
     ("dashboard", "Dashboard", "dashboard"),
     ("job_search", "Job Search", "search"),
@@ -44,8 +49,8 @@ NAV = [
 #: Pages that exist in the read-only "view as" mode.
 VIEWABLE = ("dashboard", "saved_jobs", "generated")
 SYNC_DEBOUNCE_MS = 1500
-#: Opening Saved Jobs or the generator checks the shared list soon after.
-SHARED_REFRESH_MS = 800
+#: Closing waits at most this long for the last sync.
+CLOSE_SYNC_SECONDS = 10.0
 
 
 class NavItem(QPushButton):
@@ -255,12 +260,21 @@ class MainWindow(QMainWindow):
         outer.addWidget(right, 1)
 
         # ------------------------------------------------------------------ pages
-        self.dashboard = DashboardPage(ctx, self.local)
-        self.job_search = JobSearchPage(ctx, self.toasts, ctx.web_profile)
-        self.saved_jobs = SavedJobsPage(ctx, self.local, self.toasts)
-        self.generator = GeneratorPage(ctx, self.toasts, ctx.web_profile, chatgpt_url)
-        self.generated = GeneratedPage(ctx, self.local, self.toasts)
-        self.admin = AdminPage(ctx, self.toasts)
+        timings: list[str] = []
+
+        def timed(name: str, make: Any) -> Any:
+            started = time.perf_counter()
+            page = make()
+            timings.append(f"{name}={int((time.perf_counter() - started) * 1000)}")
+            return page
+
+        self.dashboard = timed("dashboard", lambda: DashboardPage(ctx, self.local))
+        self.job_search = timed("job_search", lambda: JobSearchPage(ctx, self.toasts, ctx.web_profile))
+        self.saved_jobs = timed("saved_jobs", lambda: SavedJobsPage(ctx, self.local, self.toasts))
+        self.generator = timed("generator", lambda: GeneratorPage(ctx, self.toasts, ctx.web_profile, chatgpt_url))
+        self.generated = timed("generated", lambda: GeneratedPage(ctx, self.local, self.toasts))
+        self.admin = timed("admin", lambda: AdminPage(ctx, self.toasts))
+        log.info("startup.pages %s", " ".join(timings))
         self.pages: dict[str, QWidget] = {
             "dashboard": self.dashboard,
             "job_search": self.job_search,
@@ -289,6 +303,7 @@ class MainWindow(QMainWindow):
             animation.setEasingCurve(QEasingCurve.Type.InOutCubic)
             self._width_animation.addAnimation(animation)
         self.collapsed = False
+        self._closing = False
         self.set_collapsed(ctx.settings.sidebar_collapsed, animate=False)
         QShortcut(QKeySequence("Ctrl+B"), self, activated=self.toggle_sidebar)
 
@@ -367,6 +382,9 @@ class MainWindow(QMainWindow):
     def _running_changed(self, running: bool) -> None:
         self.nav["generator"].running.setVisible(running)
         self.saved_jobs.set_run_active(running)
+        if not running and not self.viewing:
+            # The run's resumes go up in one push, not one sync per resume.
+            self.request_sync()
 
     # ------------------------------------------------------------------
     # Navigation
@@ -398,9 +416,6 @@ class MainWindow(QMainWindow):
         refresh = getattr(page, "refresh", None)
         if callable(refresh) and key != "generator":
             refresh()
-        if key in ("dashboard", "saved_jobs", "generator", "generated") and not self.viewing:
-            # Pick up what this profile's other PCs and the other profiles did meanwhile.
-            self.request_sync(SHARED_REFRESH_MS)
 
     def show_resume(self, resume_id: str) -> None:
         """Generated Resumes, with this resume's preview open."""
@@ -479,7 +494,12 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------
 
     def _apply_sync_interval(self) -> None:
-        self._sync_timer.start(self.ctx.settings.sync_interval_minutes * 60_000)
+        """The automatic timer (12 hours by default; off = only start-up, runs, Sync now, closing)."""
+        hours = self.ctx.settings.sync_every_hours
+        if hours <= 0:
+            self._sync_timer.stop()
+        else:
+            self._sync_timer.start(hours * 3_600_000)
 
     def request_sync(self, delay_ms: int = SYNC_DEBOUNCE_MS) -> None:
         """Sync soon. Several changes in a row become one sync."""
@@ -547,8 +567,9 @@ class MainWindow(QMainWindow):
             self._apply_sync_interval()
             return
         self.refresh_badges()
+        # Local changes wait for the next sync (the end of a run, the timer, Sync now, closing):
+        # no sync per change.
         self.ctx.sync.refresh_status()
-        self.request_sync()
         if self.viewing:
             return
         # Keep whatever is on screen current (the dashboard after a status change, say).
@@ -601,5 +622,19 @@ class MainWindow(QMainWindow):
         ):
             event.ignore()
             return
+        if not self._closing and not self.viewing and self.ctx.sync.status.pending > 0:
+            # Send what is waiting before the window goes (at most a few seconds; offline: it waits).
+            self._closing = True
+            event.ignore()
+            self.hide()
+            spawn(self._sync_then_close())
+            return
         self.shutdown()
         event.accept()
+
+    async def _sync_then_close(self) -> None:
+        try:
+            await asyncio.wait_for(self.ctx.sync.sync(), CLOSE_SYNC_SECONDS)
+        except Exception as error:  # noqa: BLE001 - closing must never hang or fail
+            log.info("close.sync_skipped %s", type(error).__name__)
+        self.close()

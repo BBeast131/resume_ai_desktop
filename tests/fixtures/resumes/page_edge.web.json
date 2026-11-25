@@ -1,0 +1,624 @@
+{
+"note": "Lines of the web app's PDF for page_edge.json (rendered by packages/resume-pdf with role 'Fallback Role'): [page, baseline, x, text].",
+"pages": 3,
+"lines": [
+[
+0,
+49.8,
+238.23,
+"Anthony Fox"
+],
+[
+0,
+80.16,
+248.82,
+"Lead AI Engineer"
+],
+[
+0,
+98.52,
+63.17,
+"Austin, TX  •  person58@example.com  •  (512) 555-0134  •  linkedin.com/in/someone-with-a-long-handle-58  •-"
+],
+[
+0,
+110.74,
+252.24,
+"  portfolio.example.dev"
+],
+[
+0,
+136.95,
+30.0,
+"SUMMARY"
+],
+[
+0,
+167.7,
+53.0,
+"•Postgres Go TypeScript dashboards partnered Rust high-throughput gRPC cost data multi-region terraform revenue Go "
+],
+[
+0,
+180.12,
+63.0,
+"cross-functional OpenSearch dbt high-throughput improved incident evaluation analytics self-serve experimentation security"
+],
+[
+0,
+196.04,
+53.0,
+"•Build self-serve gRPC multi-region engineers kafka kubernetes compliance fraud security Rust automated mentoring observability "
+],
+[
+0,
+208.46,
+63.0,
+"automated fault-tolerant OpenSearch on-call scale model forecasting Go improved security millions REST"
+],
+[
+0,
+244.23,
+30.0,
+"CORE SKILLS"
+],
+[
+0,
+267.48,
+30.0,
+"Machine Learning & AIforecasting, observability, cross-functional, reduced, improved, build, customers, p95, Go, partnered, 4x, "
+],
+[
+0,
+279.9,
+158.0,
+"customers, revenue, experimentation, delivered"
+],
+[
+0,
+303.02,
+30.0,
+"Machine Learning & AIsecurity, real-time, pipeline, OpenSearch, real-time, dbt"
+],
+[
+0,
+326.14,
+30.0,
+"Cloud & Infrastructurelow-latency, fault-tolerant, improved, reliability, systems, REST, build, kubernetes, evaluation, incident"
+],
+[
+0,
+357.91,
+30.0,
+"PROFESSIONAL EXPERIENCE"
+],
+[
+0,
+378.52,
+505.7,
+"08/2021 - 05/2024"
+],
+[
+0,
+380.86,
+30.0,
+"Senior Machine Learning Engineer"
+],
+[
+0,
+394.06,
+30.0,
+"A Very Long Company Name Incorporated"
+],
+[
+0,
+409.66,
+38.0,
+"•Ship cross-functional REST systems real-time customers analytics"
+],
+[
+0,
+425.58,
+38.0,
+"•Inference multi-region systems 38% Rust Airflow dbt detection retrieval experimentation automated real-time Snowflake"
+],
+[
+0,
+441.5,
+38.0,
+"•Data systems customers evaluation delivered low-latency migrated retrieval p95 fault-tolerant dashboards OpenSearch Go automated "
+],
+[
+0,
+453.92,
+48.0,
+"A/B reduced on-call on-call distributed cost runbooks compliance OpenSearch cross-functional runbooks high-throughput 4x Snowflake "
+],
+[
+0,
+466.34,
+48.0,
+"fraud security Python mentoring improved security delivered data mentoring REST streaming"
+],
+[
+0,
+482.26,
+38.0,
+"•Automated reliability REST latency ship ship platform inference low-latency model distributed reliability tests terraform pipeline."
+],
+[
+0,
+498.18,
+38.0,
+"•Platform streaming migrated kubernetes postgres distributed Python engineers compliance end-to-end forecasting low-latency fraud "
+],
+[
+0,
+510.6,
+48.0,
+"model Airflow end-to-end observability ship revenue 4x real-time compliance latency analytics incident real-time fraud OpenSearch."
+],
+[
+0,
+526.52,
+38.0,
+"•On-call p95 millions ship revenue tests kubernetes streaming millions revenue"
+],
+[
+0,
+551.0,
+505.7,
+"05/2020 - 05/2024"
+],
+[
+0,
+553.34,
+30.0,
+"Senior Machine Learning Engineer"
+],
+[
+0,
+566.54,
+30.0,
+"A Very Long Company Name Incorporated  •  San Francisco, CA"
+],
+[
+0,
+582.14,
+38.0,
+"•Self-serve self-serve Airflow ship cross-functional revenue cross-functional tests event-driven incident kafka Airflow customers millions "
+],
+[
+0,
+594.56,
+48.0,
+"observability automated reliability postgres dashboards Snowflake multi-region cost event-driven evaluation"
+],
+[
+0,
+610.48,
+38.0,
+"•Low-latency reduced streaming Python 4x postgres runbooks experimentation millions dashboards revenue event-driven dashboards "
+],
+[
+0,
+622.9,
+48.0,
+"fraud GraphQL pipeline p95 gRPC 4x millions terraform OpenSearch compliance improved pipeline OpenSearch partnered."
+],
+[
+0,
+638.82,
+38.0,
+"•Cross-functional ship real-time self-serve GraphQL event-driven gRPC partnered reliability distributed inference Go evaluation "
+],
+[
+0,
+651.24,
+48.0,
+"compliance real-time 4x Snowflake gRPC forecasting TypeScript forecasting OpenSearch delivered real-time forecasting streaming "
+],
+[
+0,
+663.66,
+48.0,
+"inference Snowflake incident automated reliability design Python kafka Go."
+],
+[
+0,
+679.58,
+38.0,
+"•Build event-driven Python build analytics GraphQL distributed data terraform postgres cross-functional fraud low-latency fault-tolerant "
+],
+[
+0,
+692.0,
+48.0,
+"dashboards reliability experimentation distributed migrated kafka scale A/B observability forecasting Go event-driven low-latency "
+],
+[
+0,
+704.42,
+48.0,
+"evaluation fraud model build incident forecasting migrated improved latency kubernetes"
+],
+[
+0,
+720.34,
+38.0,
+"•Design event-driven forecasting evaluation inference on-call systems event-driven terraform migrated migrated self-serve TypeScript "
+],
+[
+0,
+732.76,
+48.0,
+"experimentation mentoring terraform p95 automated Go experimentation data terraform A/B ship observability gRPC forecasting."
+],
+[
+1,
+41.6,
+38.0,
+"•Model cross-functional engineers detection improved design build."
+],
+[
+1,
+66.08,
+505.19,
+"05/2017 - Present"
+],
+[
+1,
+68.42,
+30.0,
+"Principal Engineer, Distributed Data Platform and Developer Experience"
+],
+[
+1,
+81.62,
+30.0,
+"Salesforce"
+],
+[
+1,
+97.22,
+38.0,
+"•Terraform gRPC end-to-end GraphQL kubernetes kafka incident data dashboards evaluation build distributed data data 4x."
+],
+[
+1,
+113.14,
+38.0,
+"•Mentoring compliance engineers kubernetes 4x improved systems terraform model cost mentoring dashboards detection."
+],
+[
+1,
+137.62,
+505.19,
+"01/2013 - Present"
+],
+[
+1,
+139.96,
+30.0,
+"Senior Machine Learning Engineer"
+],
+[
+1,
+153.16,
+30.0,
+"IBM  •  San Francisco, CA"
+],
+[
+1,
+166.81,
+30.0,
+"Project: Reliability scale customers automated TypeScript cross-functional fraud."
+],
+[
+1,
+183.18,
+38.0,
+"•Partnered migrated model OpenSearch latency revenue on-call design fraud kubernetes platform security evaluation ship TypeScript "
+],
+[
+1,
+195.6,
+48.0,
+"streaming cross-functional mentoring partnered terraform Python Rust p95 OpenSearch REST fraud event-driven distributed."
+],
+[
+1,
+211.52,
+38.0,
+"•Runbooks inference latency real-time end-to-end ship on-call build migrated multi-region GraphQL."
+],
+[
+1,
+227.44,
+38.0,
+"•Partnered OpenSearch fault-tolerant revenue build incident design scale GraphQL 38% event-driven partnered p95 real-time p95 "
+],
+[
+1,
+239.86,
+48.0,
+"distributed Rust 38% terraform security reliability incident kubernetes customers analytics mentoring Snowflake automated scale."
+],
+[
+1,
+255.78,
+38.0,
+"•Rust engineers dbt mentoring revenue postgres automated Go Go customers systems pipeline cross-functional Airflow 4x forecasting "
+],
+[
+1,
+268.2,
+48.0,
+"data A/B improved cross-functional multi-region build Rust revenue experimentation reliability Snowflake build millions 38%."
+],
+[
+1,
+284.12,
+38.0,
+"•Terraform millions GraphQL GraphQL kubernetes self-serve gRPC pipeline dbt fault-tolerant partnered platform reliability OpenSearch "
+],
+[
+1,
+296.54,
+48.0,
+"migrated high-throughput Go dashboards kafka Go mentoring analytics retrieval millions reliability experimentation detection "
+],
+[
+1,
+308.96,
+48.0,
+"OpenSearch migrated scale runbooks customers analytics p95 runbooks end-to-end latency evaluation improved."
+],
+[
+1,
+324.88,
+38.0,
+"•Pipeline p95 fault-tolerant event-driven retrieval A/B build reliability 4x platform customers analytics systems kafka delivered OpenSearch "
+],
+[
+1,
+337.3,
+48.0,
+"on-call cross-functional compliance GraphQL engineers A/B experimentation systems incident scale design design ship evaluation "
+],
+[
+1,
+349.72,
+48.0,
+"reliability pipeline migrated cost partnered ship platform millions Go evaluation improved end-to-end p95."
+],
+[
+1,
+365.64,
+38.0,
+"•Migrated pipeline compliance latency migrated inference REST millions dashboards reduced compliance self-serve partnered model "
+],
+[
+1,
+378.06,
+48.0,
+"Python mentoring GraphQL dashboards cost analytics Airflow."
+],
+[
+1,
+402.54,
+505.19,
+"01/2013 - Present"
+],
+[
+1,
+404.88,
+30.0,
+"Software Engineer"
+],
+[
+1,
+418.08,
+30.0,
+"A Very Long Company Name Incorporated  •  San Francisco, CA"
+],
+[
+1,
+431.73,
+30.0,
+"Project: Real-time evaluation scale."
+],
+[
+1,
+448.1,
+38.0,
+"•REST GraphQL Rust gRPC cost forecasting dbt millions kubernetes A/B improved platform kubernetes customers OpenSearch "
+],
+[
+1,
+460.52,
+48.0,
+"Snowflake security improved low-latency Airflow tests distributed fault-tolerant improved Rust customers evaluation dbt postgres "
+],
+[
+1,
+472.94,
+48.0,
+"evaluation Go Go on-call p95 automated postgres multi-region multi-region self-serve runbooks kafka."
+],
+[
+1,
+488.86,
+38.0,
+"•Distributed engineers platform revenue observability Snowflake 4x model dbt compliance partnered build pipeline inference A/B detection "
+],
+[
+1,
+501.28,
+48.0,
+"experimentation Python millions fraud platform 4x platform build event-driven customers incident self-serve inference kubernetes build "
+],
+[
+1,
+513.7,
+48.0,
+"fraud REST."
+],
+[
+1,
+529.62,
+38.0,
+"•Data migrated engineers kubernetes observability multi-region terraform Go dashboards pipeline on-call Snowflake fraud automated "
+],
+[
+1,
+542.04,
+48.0,
+"runbooks kubernetes GraphQL end-to-end"
+],
+[
+1,
+557.96,
+38.0,
+"•Build high-throughput delivered evaluation end-to-end on-call 38% partnered detection streaming runbooks event-driven customers "
+],
+[
+1,
+570.38,
+48.0,
+"reduced inference evaluation dbt systems kubernetes OpenSearch runbooks 4x migrated evaluation event-driven event-driven "
+],
+[
+1,
+582.8,
+48.0,
+"end-to-end high-throughput terraform experimentation design cost low-latency partnered low-latency cross-functional."
+],
+[
+1,
+598.72,
+38.0,
+"•Cost OpenSearch distributed data TypeScript engineers p95"
+],
+[
+1,
+614.64,
+38.0,
+"•Revenue partnered observability TypeScript Airflow Airflow platform end-to-end fraud 4x millions mentoring kubernetes real-time reduced "
+],
+[
+1,
+627.06,
+48.0,
+"pipeline dbt latency streaming."
+],
+[
+1,
+662.83,
+30.0,
+"PROJECTS"
+],
+[
+1,
+685.78,
+30.0,
+"Rust gRPC reliability."
+],
+[
+1,
+698.98,
+30.0,
+"experimentation, experimentation, automated, detection"
+],
+[
+1,
+714.58,
+38.0,
+"•Dbt Go build data Python Python Airflow terraform postgres 38% analytics postgres Rust."
+],
+[
+2,
+43.5,
+30.0,
+"Reliability evaluation end-to-end cross-functional terraform."
+],
+[
+2,
+56.7,
+30.0,
+"security, Airflow, cost"
+],
+[
+2,
+68.8,
+30.0,
+"Kafka Airflow A/B distributed data multi-region end-to-end automated fault-tolerant TypeScript automated security tests cost A/B "
+],
+[
+2,
+81.22,
+30.0,
+"cross-functional retrieval compliance terraform ship Python dbt p95 analytics systems Go incident self-serve."
+],
+[
+2,
+97.14,
+38.0,
+"•Observability tests latency streaming REST reliability Go 4x end-to-end gRPC improved experimentation systems 38% retrieval "
+],
+[
+2,
+109.56,
+48.0,
+"kubernetes detection retrieval streaming build."
+],
+[
+2,
+125.48,
+38.0,
+"•Cross-functional kubernetes retrieval gRPC revenue automated Airflow inference TypeScript OpenSearch."
+],
+[
+2,
+141.4,
+38.0,
+"•Postgres Airflow customers forecasting evaluation p95 improved p95 Go Rust fraud latency postgres scale detection security dbt "
+],
+[
+2,
+153.82,
+48.0,
+"distributed."
+],
+[
+2,
+189.59,
+30.0,
+"EDUCATION"
+],
+[
+2,
+212.54,
+45.0,
+"M.S."
+],
+[
+2,
+225.74,
+45.0,
+"The University of Texas at Austin  •  2013 — 2015  •  Austin, TX"
+],
+[
+2,
+252.24,
+45.0,
+"M.S., Computer Science"
+],
+[
+2,
+265.44,
+45.0,
+"The University of Texas at Austin  •  2013  •  Austin, TX"
+]
+]
+}

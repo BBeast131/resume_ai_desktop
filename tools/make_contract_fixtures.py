@@ -3,7 +3,9 @@
   python tools/make_contract_fixtures.py <web repo>/apps/web/tests/fixtures
 
 desktop-sample.db       a real database made by this app's own code (for the Import DB test)
-desktop-push-body.json  the exact body the sync engine sends to POST /api/desktop/sync
+
+The sync itself goes straight to the database functions; the engine is tested against them in
+tests/test_direct_sync_pg.py, and the rows it sends are checked there and in the SQL tests.
 """
 
 from __future__ import annotations
@@ -58,15 +60,8 @@ def main() -> int:
 
     server = FakeServer()
     asyncio.run(SyncEngine(store, server).sync())  # type: ignore[arg-type]
-    body = {
-        "schemaVersion": server.push_calls[0]["schemaVersion"],
-        "accountId": ACCOUNT,
-        "origin": "desktop",
-        "generatedResumes": [row for call in server.push_calls for row in call["generatedResumes"]],
-        "savedJobs": [row for call in server.push_calls for row in call["savedJobs"]],
-    }
-    assert "LOCAL-ONLY" not in json.dumps(body)
-    (target / "desktop-push-body.json").write_text(json.dumps(body, indent=2), encoding="utf-8")
+    sent = json.dumps(server.push_calls)
+    assert "LOCAL-ONLY" not in sent  # the prompt and the original resume never leave the PC
 
     # The sample database is exported BEFORE the sync marks rows clean, as a user's file might be.
     fresh = Database(work / "fresh.db", ACCOUNT)

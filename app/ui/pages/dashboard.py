@@ -284,7 +284,10 @@ class DashboardPage(QWidget):
 
     def showEvent(self, event) -> None:  # noqa: N802
         super().showEvent(event)
-        self.refresh()
+        # Built a moment ago (start-up): the numbers are current, no second pass.
+        last = self._last_refresh
+        if last is None or (datetime.now().astimezone() - last).total_seconds() > 2:
+            self.refresh()
         self._timer.start()
 
     def hideEvent(self, event) -> None:  # noqa: N802

@@ -165,7 +165,16 @@ async def test_job_search_captures_a_job_opened_in_a_new_tab(window, monkeypatch
     assert search.results[-1].toast == "Saved: Senior Platform Engineer at Acme Robotics"
     assert window.toasts.history[-1] == ("success", "Saved: Senior Platform Engineer at Acme Robotics")
     assert window.nav["saved_jobs"].badge.text() == "1"
-    assert any(view.current_url().endswith("real_job.html") for view in search.browser.views())  # left open
+
+    # Saved: the job's tab closes by itself and the list it came from is in front again.
+    def job_tabs():
+        return [view for view in search.browser.views() if view.current_url().endswith("real_job.html")]
+
+    for _ in range(20):
+        if not job_tabs():
+            break
+        await asyncio.sleep(0.05)
+    assert job_tabs() == [] and tab in search.browser.views() and search.browser.current() is tab
 
     # The saved job shows up in the generator's queue.
     assert window.generator.queue_title.text() == "Job Queue (1)"
@@ -249,4 +258,145 @@ async def test_human_check_stop_step_lets_me_finish_chatgpt_and_shows_the_resume
     _card_button(page, "Next job").click()
     summary = await asyncio.wait_for(task, 60)
     assert summary.generated == 1 and not summary.stopped
+    page.summary_dialog.accept()
+
+
+async def test_generator_tabs_have_a_close_button_but_the_running_jobs_tabs_stay(window):
+    from types import SimpleNamespace
+
+    page = window.generator
+    browser = page.browser
+    assert browser.tabs.tabsClosable()
+    busy = browser.add_tab(None)
+    spare = browser.add_tab(None)
+    page.pipeline = SimpleNamespace(busy_tabs={busy})  # a run working in `busy`
+    try:
+        browser.tabs.tabCloseRequested.emit(browser.tabs.indexOf(busy))
+        assert busy in browser.views()
+        assert page.toasts.history[-1][1].startswith("The run is working in this tab")
+        browser.tabs.tabCloseRequested.emit(browser.tabs.indexOf(spare))
+        assert spare not in browser.views()
+    finally:
+        page.pipeline = None
+    browser.tabs.tabCloseRequested.emit(browser.tabs.indexOf(busy))
+    assert busy not in browser.views()
+
+
+async def test_automation_restarts_itself_after_a_chatgpt_outage_until_it_works(window, monkeypatch):
+    from app.ui.pages import generator as generator_module
+
+    ctx, page = window.ctx, window.generator
+    add(window, JOB)
+    monkeypatch.setattr(pipeline_module, "CHATGPT_FAILURES_BEFORE_PAUSE", 1)
+    window.ctx.settings.chatgpt_attempts = 1
+    monkeypatch.setattr(generator_module, "AUTO_RESTART_SECONDS", 1.0)
+    real = chatgpt.wait_for_reply
+    calls = {"n": 0}
+
+    async def down_once(*args, **kwargs):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise chatgpt.ReplyTimeout("ChatGPT did not finish in time.")
+        return await real(*args, **kwargs)
+
+    monkeypatch.setattr(chatgpt, "wait_for_reply", down_once)
+    first = await asyncio.wait_for(page.begin("automation"), 120)
+
+    # The run closed itself instead of waiting on an alert, and a restart is counting down.
+    assert first.halted and first.generated == 0
+    assert page.restart_pending and page.restart_attempt == 1 and not page.running
+    assert not page.alert_card.isVisible()
+    assert ctx.store.saved_job_count() == 1 and ctx.store.skipped_count() == 0  # the job is back in the queue
+
+    # One second later (five minutes in the app) the run starts again on its own, and works.
+    for _ in range(600):
+        if ctx.store.resume_count() == 1 and not page.running:
+            break
+        await asyncio.sleep(0.2)
+    assert ctx.store.resume_count() == 1 and not page.running
+    assert not page.restart_pending and page.restart_attempt == 0
+    assert page.summary_dialog.generated.text() == "1 resume generated"
+    page.summary_dialog.accept()
+    log = page.log_view.toPlainText()
+    assert "Automatic restart 1" in log
+
+
+async def test_dont_restart_calls_the_automatic_restart_off(window, monkeypatch):
+    from app.ui.pages import generator as generator_module
+
+    page = window.generator
+    add(window, JOB)
+    monkeypatch.setattr(pipeline_module, "CHATGPT_FAILURES_BEFORE_PAUSE", 1)
+    window.ctx.settings.chatgpt_attempts = 1
+    monkeypatch.setattr(generator_module, "AUTO_RESTART_SECONDS", 300)
+
+    async def always_down(*args, **kwargs):
+        raise chatgpt.ReplyTimeout("ChatGPT did not finish in time.")
+
+    monkeypatch.setattr(chatgpt, "wait_for_reply", always_down)
+    await asyncio.wait_for(page.begin("automation"), 120)
+    assert page.restart_pending and page.countdown_card.isVisible()
+    assert page.countdown_seconds.text() in ("5:00", "4:59")  # minutes, not 300s
+
+    page.countdown_card.buttons[0].click()  # Don't restart
+    assert not page.restart_pending and page.restart_attempt == 0 and not page.countdown_card.isVisible()
+    await asyncio.sleep(0.3)
+    assert not page.running
+
+
+async def test_human_check_still_asks_instead_of_restarting(window, monkeypatch):
+    page = window.generator
+    add(window, JOB)
+    monkeypatch.setattr(pipeline_module, "CHATGPT_FAILURES_BEFORE_PAUSE", 1)
+    window.ctx.settings.chatgpt_attempts = 1
+
+    async def always_down(*args, **kwargs):
+        raise chatgpt.ReplyTimeout("ChatGPT did not finish in time.")
+
+    monkeypatch.setattr(chatgpt, "wait_for_reply", always_down)
+    task = page.begin("human")
+    for _ in range(300):
+        if page.alert_card.isVisible():
+            break
+        await asyncio.sleep(0.1)
+    page.review_panel.next_button.click()  # the extracted job is fine
+    for _ in range(600):
+        if page.alert_card.isVisible() and "ChatGPT" in page.alert_title.text():
+            break
+        await asyncio.sleep(0.2)
+    assert page.alert_title.text() == "ChatGPT has not answered 1 jobs in a row."  # it pauses and asks, as before
+    page.alert_card.buttons[0].click()  # Stop run
+    summary = await asyncio.wait_for(task, 60)
+    assert summary.halted is None and not page.restart_pending
+    page.summary_dialog.accept()
+
+
+async def test_a_human_check_shows_an_alert_and_continue_now_carries_on(window, monkeypatch):
+    ctx, page = window.ctx, window.generator
+    add(window, JOB)
+    monkeypatch.setattr(chatgpt, "CLEAR_SETTLE_SECONDS", 60.0)  # only the button resumes here
+    real = chatgpt.submit_prompt
+    calls = {"n": 0}
+
+    async def check_once(page_, prompt, on_progress=None, cancel=None, pause_ms=20):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise chatgpt.ChatGPTBlocked("challenge")
+        return await real(page_, prompt, on_progress=on_progress, cancel=cancel, pause_ms=pause_ms)
+
+    monkeypatch.setattr(chatgpt, "submit_prompt", check_once)
+    task = page.begin("automation")
+    for _ in range(600):
+        if page.alert_card.isVisible() and page.alert_title.text() == "ChatGPT needs you":
+            break
+        await asyncio.sleep(0.1)
+    assert page.alert_title.text() == "ChatGPT needs you"
+    assert "verify you are human" in page.alert_body.text()
+    # The ChatGPT tab is the one in front, so the check can be done right away.
+    assert "composer.html" in page.browser.current().url().toString()
+    await asyncio.sleep(1.5)
+    assert page.running and not task.done()  # no time limit, nothing skipped
+    page.alert_card.buttons[1].click()  # Continue now
+    summary = await asyncio.wait_for(task, 120)
+    assert summary.generated == 1 and summary.skipped == [] and ctx.store.skipped_count() == 0
     page.summary_dialog.accept()

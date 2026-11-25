@@ -59,11 +59,16 @@ def compose_prompt(
     job_url: str,
     jd_text: str,
     output_schema: str,
+    cover_letter: bool = False,
+    questions: Sequence[str] | None = None,
 ) -> str:
-    """Build the message for a plain resume generation (no cover letter).
+    """Build the message for a resume generation.
 
     Mirrors the extension's `useGeneration`: the placeholder is resolved first,
     every field is trimmed, and an empty role, company or URL is left out.
+    With `cover_letter`, the reply carries a cover letter too; `questions` are
+    the prompt lines of the job site's own application questions (see
+    questions.prompt_section), answered in the same reply.
     """
     resolved = inject_original_resume(prompt_text, original_resume_text)
     name = js_trim(candidate_name)
@@ -99,13 +104,25 @@ def compose_prompt(
 
     parts += [
         "GENERATE COVER LETTER",
-        "false",
+        "true" if cover_letter else "false",
         "",
+    ]
+    if cover_letter:
+        parts += [
+            'Include "coverLetter" in the JSON: a greeting, three or four short paragraphs written for this company and'
+            " role from the resume's real experience, and a closing with the candidate's full name.",
+            "",
+        ]
+    parts += [
         "TARGET JOB DESCRIPTION",
         JOB_DESCRIPTION_BEGIN,
         js_trim(jd_text),
         JOB_DESCRIPTION_END,
         "",
+    ]
+    if questions:
+        parts += list(questions)
+    parts += [
         "OUTPUT SCHEMA",
         output_schema,
         "",

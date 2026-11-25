@@ -44,6 +44,7 @@ class Host:
         self.blocked_calls: list[str] = []
         self.json_calls: list[tuple[int, int]] = []
         self.chat_blocked: list[str] = []
+        self.person_calls: list[str] = []
         # Scripted answers
         self.on_review: Any = lambda data: data
         self.blocked_answers: list[str] = []
@@ -57,6 +58,12 @@ class Host:
             return "continue"
 
         self.on_taken_over: Any = keep_going
+
+        async def press_stop(_message: str) -> str:
+            return "stop"
+
+        # What "the user" does while ChatGPT needs a person. Default: press Stop run.
+        self.on_person: Any = press_stop
 
     def set_step(self, step: int, status: str) -> None:
         self.steps.append((step, status))
@@ -79,6 +86,10 @@ class Host:
     async def chatgpt_blocked(self, message: str) -> str:
         self.chat_blocked.append(message)
         return self.chat_answers.pop(0) if self.chat_answers else "stop"
+
+    async def person_needed(self, message: str) -> str:
+        self.person_calls.append(message)
+        return await self.on_person(message)
 
     async def json_failed(self, attempt: int, issues: list[dict[str, Any]], raw: str, mode: str) -> str:
         self.json_calls.append((attempt, len(issues)))
@@ -106,6 +117,10 @@ def rig(tmp_path: Path, qtbot, web_profile, monkeypatch):
     monkeypatch.setattr(chatgpt, "POLL_SECONDS", 0.2)
     monkeypatch.setattr(chatgpt, "STABLE_SECONDS", 0.4)
     monkeypatch.setattr(chatgpt, "COMPLETE_JSON_QUIET_SECONDS", 0.4)
+    monkeypatch.setattr(chatgpt, "CHALLENGE_GRACE_SECONDS", 0.6)
+    monkeypatch.setattr(chatgpt, "CLEAR_POLL_SECONDS", 0.2)
+    monkeypatch.setattr(chatgpt, "CLEAR_SETTLE_SECONDS", 0.6)
+    monkeypatch.setattr(chatgpt, "REPLY_ERROR_GRACE_SECONDS", 0.4)
 
     # The fixtures are local files: tell the pipeline which of them stand for jobright and LinkedIn.
     def site_of(address: str) -> str:
@@ -378,7 +393,7 @@ async def test_human_check_decides_at_the_validation_modal(rig):
     assert [record.reason for record in summary.skipped] == ["invalid_json"] and summary.generated == 1
 
 
-async def test_a_reply_without_json_never_reaches_the_web_app(rig, monkeypatch):
+async def test_a_reply_without_json_is_never_checked(rig, monkeypatch):
     ctx, api, host, add, make = rig
     add("real_job.html")
     monkeypatch.setattr(chatgpt, "contains_json_object", lambda text: False)
@@ -386,38 +401,21 @@ async def test_a_reply_without_json_never_reaches_the_web_app(rig, monkeypatch):
     assert api.validate_calls == [] and [record.reason for record in summary.skipped] == ["invalid_json"]
 
 
-async def test_web_app_unreachable_pauses_and_never_saves_unvalidated_json(rig):
+async def test_the_resume_is_checked_on_this_pc_even_with_the_web_app_down(rig):
     ctx, api, host, add, make = rig
     add("real_job.html")
-    calls = {"n": 0}
-    original = api.validate_resume
-
-    async def flaky(text: str):
-        calls["n"] += 1
-        if calls["n"] == 1:
-            raise pipeline_module.ApiError("The web app could not be reached.", "OFFLINE")
-        return await original(text)
-
-    api.validate_resume = flaky  # type: ignore[method-assign]
-    host.web_answers = ["retry"]
+    api.offline = True  # the web app (AI job check, downloads) is unreachable
     summary = await make().run()
-    assert summary.generated == 1 and calls["n"] == 2
-
-    # And when the user stops instead, nothing is saved and the job is still queued.
-    add("real_job.html", 2)
-    calls["n"] = 0
-    host.web_answers = ["stop"]
-    summary = await make().run()
-    assert summary.stopped and ctx.store.resume_count() == 1 and ctx.store.saved_job_count() == 1
+    assert summary.generated == 1 and len(api.validate_calls) == 1
 
 
-async def test_chatgpt_login_page_pauses_the_run(rig):
+async def test_chatgpt_login_page_waits_for_you(rig):
     ctx, api, host, add, make = rig
     add("real_job.html", 1)
     add("real_job.html", 2)
     summary = await make("automation", chatgpt_url=LOGGED_OUT).run()
-    assert summary.stopped and summary.generated == 0
-    assert host.chat_blocked == ["ChatGPT is asking you to sign in."]
+    assert summary.stopped and summary.generated == 0  # "the user" pressed Stop run
+    assert host.person_calls == [pipeline_module.PERSON_MESSAGES["login"]] and host.chat_blocked == []
     # Nothing was skipped or lost: both jobs are still in the queue.
     assert ctx.store.saved_job_count() == 2 and ctx.store.list_skips() == []
 
@@ -427,7 +425,7 @@ async def test_stop_aborts_while_waiting_for_chatgpt_and_leaves_no_half_saved_re
     add("real_job.html")
     run = make()
 
-    async def never_finishes(page, baseline, timeout, on_progress=None, cancel=None):
+    async def never_finishes(page, baseline, timeout, on_progress=None, cancel=None, no_reply_seconds=None):
         on_progress and on_progress("Waiting for ChatGPT (0 reply blocks, 0 chars, Stop shown)")
         await cancel.wait()
         raise chatgpt.Cancelled()
@@ -448,7 +446,7 @@ async def test_stop_aborts_while_waiting_for_chatgpt_and_leaves_no_half_saved_re
         run._check()
 
 
-async def test_a_chatgpt_timeout_skips_the_job_and_the_run_continues(rig, monkeypatch):
+async def test_a_chatgpt_timeout_reopens_chatgpt_and_sends_again(rig, monkeypatch):
     ctx, api, host, add, make = rig
     add("real_job.html", 1)
     add("real_job.html", 2)
@@ -463,7 +461,193 @@ async def test_a_chatgpt_timeout_skips_the_job_and_the_run_continues(rig, monkey
 
     monkeypatch.setattr(chatgpt, "wait_for_reply", first_times_out)
     summary = await make().run()
+    assert summary.skipped == [] and summary.generated == 2
+    assert any("reopening ChatGPT (attempt 2 of 3)" in line for line in host.logs)
+
+
+async def test_chatgpt_failing_three_times_in_a_row_skips_the_job(rig, monkeypatch):
+    ctx, api, host, add, make = rig
+    add("real_job.html", 1)
+    add("real_job.html", 2)
+    opened: list[str] = []
+    calls = {"n": 0}
+    real = chatgpt.wait_for_reply
+
+    async def first_job_never_answers(*args, **kwargs):
+        calls["n"] += 1
+        if calls["n"] <= 3:
+            raise chatgpt.ReplyStalled("no_reply", "ChatGPT did not start answering within 120 seconds")
+        return await real(*args, **kwargs)
+
+    monkeypatch.setattr(chatgpt, "wait_for_reply", first_job_never_answers)
+    run = make()
+    real_open = run._open
+
+    def spy(address: str):
+        opened.append(address)
+        return real_open(address)
+
+    monkeypatch.setattr(run, "_open", spy)
+    summary = await run.run()
     assert [record.reason for record in summary.skipped] == ["chatgpt_failed"] and summary.generated == 1
+    assert sum(1 for address in opened if address == CHATGPT) == 4  # 3 tries for job 1, 1 for job 2
+    assert [line for line in host.logs if "reopening ChatGPT" in line] == [
+        "ChatGPT did not start answering within 120 seconds; reopening ChatGPT (attempt 2 of 3)",
+        "ChatGPT did not start answering within 120 seconds; reopening ChatGPT (attempt 3 of 3)",
+    ]
+
+
+def _chatgpt_pages(monkeypatch, run, pages: list[str]) -> None:
+    """The ChatGPT tabs the run opens show these pages, in order (then the normal one)."""
+    real_open = run._open
+
+    def opener(address: str):
+        if address == CHATGPT and pages:
+            address = pages.pop(0)
+        return real_open(address)
+
+    monkeypatch.setattr(run, "_open", opener)
+
+
+async def test_an_error_notice_from_chatgpt_reopens_a_fresh_chat(rig, monkeypatch):
+    ctx, api, host, add, make = rig
+    add("real_job.html")
+    run = make()
+    _chatgpt_pages(monkeypatch, run, [CHATGPT + "?reply=error"])
+    summary = await run.run()
+    assert summary.generated == 1 and summary.skipped == []
+    assert any("ChatGPT showed an error instead of a reply; reopening ChatGPT" in line for line in host.logs)
+    assert host.person_calls == [] and host.chat_blocked == []
+
+
+async def test_no_reply_in_time_reopens_a_fresh_chat(rig, monkeypatch):
+    ctx, api, host, add, make = rig
+    add("real_job.html")
+    ctx.settings.chatgpt_no_reply_seconds = 2
+    run = make()
+    _chatgpt_pages(monkeypatch, run, [CHATGPT + "?reply=silent"])
+    summary = await run.run()
+    assert summary.generated == 1 and summary.skipped == []
+    assert any("did not start answering within 2 seconds; reopening ChatGPT" in line for line in host.logs)
+
+
+async def test_chatgpt_timing_comes_from_settings(rig, monkeypatch):
+    ctx, api, host, add, make = rig
+    add("real_job.html")
+    ctx.settings.chatgpt_open_seconds = 420
+    ctx.settings.chatgpt_no_reply_seconds = 200
+    ctx.settings.chatgpt_reply_timeout_seconds = 660
+    ctx.settings.chatgpt_paste_pause_ms = 0
+    seen: dict[str, list[float]] = {"composer": [], "pause": [], "no_reply": [], "reply": []}
+    real_composer, real_submit, real_reply = chatgpt.wait_for_composer, chatgpt.submit_prompt, chatgpt.wait_for_reply
+
+    async def composer(page, timeout=45.0, cancel=None):
+        seen["composer"].append(timeout)
+        return await real_composer(page, timeout=timeout, cancel=cancel)
+
+    async def submit(page, prompt, on_progress=None, cancel=None, pause_ms=20):
+        seen["pause"].append(pause_ms)
+        return await real_submit(page, prompt, on_progress=on_progress, cancel=cancel, pause_ms=pause_ms)
+
+    async def reply(page, baseline, timeout, on_progress=None, cancel=None, no_reply_seconds=None):
+        seen["reply"].append(timeout)
+        seen["no_reply"].append(no_reply_seconds)
+        return await real_reply(page, baseline, timeout, on_progress, cancel, no_reply_seconds)
+
+    monkeypatch.setattr(chatgpt, "wait_for_composer", composer)
+    monkeypatch.setattr(chatgpt, "submit_prompt", submit)
+    monkeypatch.setattr(chatgpt, "wait_for_reply", reply)
+    summary = await make().run()
+    assert summary.generated == 1
+    # The open wait covers the page load AND the message box: what is left of 420 s.
+    assert seen["composer"] and 400 < seen["composer"][0] <= 420
+    assert seen["pause"][0] == 0 and seen["no_reply"][0] == 200 and seen["reply"][0] == 660
+
+
+async def test_chatgpt_attempts_come_from_settings(rig, monkeypatch):
+    ctx, api, host, add, make = rig
+    add("real_job.html")
+    ctx.settings.chatgpt_attempts = 2
+    calls = {"n": 0}
+
+    async def always_times_out(*args, **kwargs):
+        calls["n"] += 1
+        raise chatgpt.ReplyTimeout("ChatGPT did not finish in time.")
+
+    monkeypatch.setattr(chatgpt, "wait_for_reply", always_times_out)
+    summary = await make().run()
+    assert calls["n"] == 2
+    assert any("attempt 2 of 2" in line for line in host.logs)
+    assert summary.generated == 0
+
+
+async def test_a_human_check_over_the_chat_waits_and_carries_on_by_itself(rig, monkeypatch):
+    ctx, api, host, add, make = rig
+    add("real_job.html")
+
+    async def nobody_presses_anything(_message: str) -> str:
+        await asyncio.Event().wait()  # the alert just stays up
+        return "stop"
+
+    host.on_person = nobody_presses_anything
+    # The check is up when the page loads and goes away 4 s later (the person solved it).
+    summary = await make("automation", chatgpt_url=CHATGPT + "?check=4000", auto_restart=True).run()
+    assert summary.generated == 1 and summary.skipped == [] and summary.halted is None
+    assert host.person_calls == [pipeline_module.PERSON_MESSAGES["challenge"]]
+    assert "ChatGPT is ready again; continuing." in host.logs
+
+
+async def test_a_human_check_waits_with_no_time_limit_until_stop(rig):
+    ctx, api, host, add, make = rig
+    add("real_job.html")
+    asked = asyncio.Event()
+
+    async def wait_then_stop(_message: str) -> str:
+        asked.set()
+        await asyncio.sleep(3)  # far longer than any grace period: still waiting
+        return "stop"
+
+    host.on_person = wait_then_stop
+    summary = await make("automation", chatgpt_url=CHATGPT + "?check=0", auto_restart=True).run()
+    assert asked.is_set() and summary.stopped and summary.halted is None
+    assert ctx.store.saved_job_count() == 1 and ctx.store.list_skips() == []  # nothing skipped
+
+
+async def test_continue_now_resumes_after_a_human_check(rig, monkeypatch):
+    ctx, api, host, add, make = rig
+    add("real_job.html")
+    real = chatgpt.submit_prompt
+    calls = {"n": 0}
+
+    async def check_once(page, prompt, on_progress=None, cancel=None, pause_ms=20):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise chatgpt.ChatGPTBlocked("challenge")
+        return await real(page, prompt, on_progress=on_progress, cancel=cancel, pause_ms=pause_ms)
+
+    async def press_continue(_message: str) -> str:
+        return "continue"
+
+    monkeypatch.setattr(chatgpt, "submit_prompt", check_once)
+    host.on_person = press_continue
+    summary = await make().run()
+    assert summary.generated == 1 and calls["n"] == 2
+
+
+async def test_the_usage_limit_closes_the_run_in_automation(rig, monkeypatch):
+    ctx, api, host, add, make = rig
+    add("real_job.html", 1)
+    add("real_job.html", 2)
+    summary = await make("automation", chatgpt_url=CHATGPT + "?reply=limit", auto_restart=True).run()
+    assert summary.halted == "ChatGPT says its usage limit is reached."
+    assert ctx.store.saved_job_count() == 2 and ctx.store.list_skips() == []
+
+
+async def test_the_usage_limit_asks_in_human_check(rig):
+    ctx, api, host, add, make = rig
+    add("real_job.html")
+    summary = await make("human", chatgpt_url=CHATGPT + "?reply=limit").run()
+    assert host.chat_blocked == ["ChatGPT says its usage limit is reached."] and summary.stopped
 
 
 async def test_jobs_run_oldest_first(rig):
@@ -486,22 +670,26 @@ async def test_a_chatgpt_login_page_in_the_middle_of_a_job_pauses_instead_of_ski
     real = chatgpt.submit_prompt
     calls = {"n": 0}
 
-    async def blocked_once(page, prompt, on_progress=None, cancel=None):
+    async def blocked_once(page, prompt, on_progress=None, cancel=None, pause_ms=20):
         calls["n"] += 1
         if calls["n"] == 1:
             raise chatgpt.ChatGPTBlocked("login")
-        return await real(page, prompt, on_progress=on_progress, cancel=cancel)
+        return await real(page, prompt, on_progress=on_progress, cancel=cancel, pause_ms=pause_ms)
 
     monkeypatch.setattr(chatgpt, "submit_prompt", blocked_once)
-    host.chat_answers = ["retry"]
+
+    async def press_continue(_message: str) -> str:
+        return "continue"
+
+    host.on_person = press_continue
     summary = await make().run()
-    assert host.chat_blocked == ["ChatGPT is asking you to sign in."]
+    assert host.person_calls == [pipeline_module.PERSON_MESSAGES["login"]] and host.chat_blocked == []
     assert summary.generated == 1 and not summary.skipped  # the job was not lost
 
     # ...and when the user stops instead, the job is still in the queue.
     add("real_job.html", 2)
     calls["n"] = 0
-    host.chat_answers = ["stop"]
+    host.on_person = Host(host.browser).on_person  # press Stop run
     summary = await make().run()
     assert summary.stopped and ctx.store.saved_job_count() == 1 and ctx.store.list_skips() == []
 
@@ -529,6 +717,7 @@ async def test_an_unexpected_error_in_one_job_keeps_it_saved_and_the_run_goes_on
 
 async def test_three_chatgpt_failures_in_a_row_pause_the_run(rig, monkeypatch):
     ctx, api, host, add, make = rig
+    ctx.settings.chatgpt_attempts = 1
     for n in range(5):
         add("real_job.html", n)
 
@@ -673,7 +862,7 @@ async def test_the_ats_api_copy_is_used_and_strong_sources_stand_against_the_ai_
 
     assert summary.generated == 1 and asked
     saved = ctx.store.list_resumes()[0]
-    assert (saved.role, saved.company) == ("Senior Platform Engineer", "Acme Robotics, Inc.")
+    assert (saved.role, saved.company) == ("Senior Platform Engineer", "Acme Robotics")  # "Inc." tidied away
     assert saved.jd_text == ATS_JD.strip()
     assert any(line.startswith("Read the posting from greenhouse") for line in host.logs)
     assert any(line.startswith("Kept the role from") for line in host.logs)
@@ -766,37 +955,51 @@ async def test_a_job_saved_by_hand_with_its_description_uses_it_when_the_page_sh
     assert "Using the job description saved with this job." in host.logs
 
 
-async def test_a_quick_sync_before_each_job_drops_jobs_another_pc_already_did(rig):
+async def test_one_sync_at_the_start_and_a_claim_before_each_job(rig):
     ctx, api, host, add, make = rig
     first = add("real_job.html", 1)
     done_elsewhere = add("real_job.html", 2)
-    calls: list[int] = []
+    busy_elsewhere = add("real_job.html", 3)
+    syncs: list[int] = []
+    claims: list[str] = []
 
-    async def before_job() -> None:
-        calls.append(len(calls))
-        if len(calls) == 2:
-            # The sync before the second job finds it generated on the other PC.
-            ctx.store.remove_saved_jobs([done_elsewhere.id])
+    async def before_run() -> None:
+        syncs.append(1)
+
+    async def claim(url_key: str) -> str:
+        claims.append(url_key)
+        if url_key == done_elsewhere.url_key:
+            return "removed"  # generated on the other PC already
+        if url_key == busy_elsewhere.url_key:
+            return "claimed"  # the other PC is on it right now
+        return "ok"
 
     pipeline = make()
-    pipeline.before_job = before_job
+    pipeline.before_run = before_run
+    pipeline.claim = claim
     summary = await pipeline.run()
-    assert summary.generated == 1 and not summary.skipped
-    assert (first.id, "done") in host.marks
-    assert all(job_id != done_elsewhere.id for job_id, _state in host.marks)  # never started
-    assert ctx.store.list_resumes()[0].url_key == first.url_key
-    assert len(calls) >= 2
+    assert syncs == [1]  # once, not per job
+    assert claims == [first.url_key, done_elsewhere.url_key, busy_elsewhere.url_key]
+    assert summary.generated == 1 and ctx.store.list_resumes()[0].url_key == first.url_key
+    assert ctx.store.get_saved_job(done_elsewhere.id).deleted_at is not None  # left this PC's list
+    busy = ctx.store.get_saved_job(busy_elsewhere.id)
+    assert busy.deleted_at is None and busy.skip_reason is None  # still queued for later
+    assert (done_elsewhere.id, "skipped") in host.marks and (busy_elsewhere.id, "skipped") in host.marks
 
 
-async def test_a_failing_sync_before_a_job_does_not_stop_the_run(rig):
+async def test_a_failing_sync_or_claim_does_not_stop_the_run(rig):
     ctx, api, host, add, make = rig
     add("real_job.html")
 
-    async def before_job() -> None:
+    async def broken() -> None:
+        raise RuntimeError("offline")
+
+    async def broken_claim(_key: str) -> str:
         raise RuntimeError("offline")
 
     pipeline = make()
-    pipeline.before_job = before_job
+    pipeline.before_run = broken
+    pipeline.claim = broken_claim
     summary = await pipeline.run()
     assert summary.generated == 1
 
@@ -901,3 +1104,93 @@ async def test_stop_step_is_human_check_only(rig):
     summary = await pipeline.run()
     presser.cancel()
     assert summary.generated == 1 and not any(results) and not host.takeovers
+
+
+# ---------------------------------------------------------------------------
+# Saved Jobs → Add job: a job typed in by hand
+# ---------------------------------------------------------------------------
+
+TYPED_JD = "Typed in by hand: we need a platform engineer for our data team. " * 3
+
+
+async def test_a_typed_job_without_a_link_is_generated_from_what_was_typed(rig):
+    ctx, api, host, add, make = rig
+    from app.automation.manual_save import save_typed_job
+
+    result = save_typed_job(ctx.store, url="", role="Data Engineer", company="Initech", jd_text=TYPED_JD)
+    assert result.saved
+    summary = await make("human").run()
+    assert summary.generated == 1
+    reviewed = host.reviews[-1]
+    assert (reviewed.company, reviewed.role, reviewed.jd_url) == ("Initech", "Data Engineer", "")
+    assert reviewed.jd_text.strip() == TYPED_JD.strip()
+    assert api.check_calls == []  # no page, no AI check: what you typed counts
+    saved = ctx.store.list_resumes()[0]
+    assert (saved.company, saved.role, saved.jd_url) == ("Initech", "Data Engineer", "")
+    assert saved.url_key.startswith("manual:")
+
+
+async def test_a_typed_job_with_a_link_keeps_what_was_typed(rig):
+    ctx, api, host, add, make = rig
+    # As save_typed_job stores it (the fixture page is a local file, so it is stored directly).
+    result = ctx.store.add_saved_job(
+        url=url("real_job.html"),
+        url_key="typed-1",
+        source_site="manual",
+        role="Platform Lead",
+        company="Acme Corp",
+        jd_text=TYPED_JD,
+    )
+    assert result.saved
+    summary = await make().run()
+    assert summary.generated == 1
+    saved = ctx.store.list_resumes()[0]
+    # The page was opened (its link is kept), but the typed company, role and description win.
+    assert (saved.company, saved.role) == ("Acme Corp", "Platform Lead") and saved.jd_url == url("real_job.html")
+    assert saved.jd_text.strip() == TYPED_JD.strip()
+
+
+async def test_automation_closes_the_run_on_a_chatgpt_outage_and_puts_the_jobs_back(rig, monkeypatch):
+    ctx, api, host, add, make = rig
+    ctx.settings.chatgpt_attempts = 1
+    for n in range(5):
+        add("real_job.html", n)
+
+    async def always_times_out(*args, **kwargs):
+        raise chatgpt.ReplyTimeout("ChatGPT did not finish in time.")
+
+    monkeypatch.setattr(chatgpt, "wait_for_reply", always_times_out)
+    summary = await make("automation", auto_restart=True).run()
+    # No alert waits for anyone: the run closes itself, so the app can start it again later.
+    assert host.chat_blocked == []
+    assert summary.stopped and summary.halted == "ChatGPT has not answered 3 jobs in a row."
+    # ChatGPT was the problem, not the jobs: all five are back in the queue, none marked Skipped.
+    assert len(ctx.store.queue(include_attention=False)) == 5 and ctx.store.skipped_count() == 0
+    assert summary.skipped == []
+    assert [state for _job, state in host.marks if state == "pending"] == ["pending"] * 3
+    assert host.browser.views() == []  # every tab of the run is closed
+
+
+async def test_automation_waits_for_you_on_a_chatgpt_sign_in_page_instead_of_closing_the_run(rig):
+    ctx, api, host, add, make = rig
+    add("real_job.html", 1)
+    add("real_job.html", 2)
+    summary = await make("automation", chatgpt_url=LOGGED_OUT, auto_restart=True).run()
+    # A new run would hit the same page, so the run waits for a person (here: Stop run).
+    assert host.chat_blocked == [] and summary.halted is None and summary.stopped
+    assert host.person_calls == [pipeline_module.PERSON_MESSAGES["login"]]
+    assert ctx.store.saved_job_count() == 2 and ctx.store.list_skips() == []
+
+
+async def test_stop_is_never_mistaken_for_an_outage(rig, monkeypatch):
+    ctx, api, host, add, make = rig
+    add("real_job.html")
+    run = make("automation", auto_restart=True)
+
+    async def stop_while_waiting(*args, **kwargs):
+        run.stop()
+        raise chatgpt.Cancelled()
+
+    monkeypatch.setattr(chatgpt, "wait_for_reply", stop_while_waiting)
+    summary = await run.run()
+    assert summary.stopped and summary.halted is None

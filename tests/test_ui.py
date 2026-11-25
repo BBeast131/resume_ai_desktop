@@ -8,6 +8,7 @@ from datetime import timedelta
 from pathlib import Path
 
 import pytest
+from pypdf import PdfReader
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QLabel, QPushButton
 
@@ -263,17 +264,35 @@ async def test_chip_and_offline_banner_follow_the_engine(window, ctx):
     assert not window.offline_banner.isVisible() and not window._retry_timer.isActive()
 
 
-async def test_a_local_change_schedules_a_sync(window, ctx):
+async def test_a_local_change_waits_for_the_next_sync(window, ctx):
     resume = add_resume(ctx.store, 1)
     await window.sync_now()
     ctx.api.push_calls.clear()
     window.generated.refresh()
     window.generated.set_status(resume.id, "applied")
-    assert window._sync_debounce.isActive()
+    # No sync per change: it waits for the end of a run, the timer, Sync now or closing.
+    assert not window._sync_debounce.isActive()
     assert window.sync_chip.text().strip() == "1 change waiting"
-    window._sync_debounce.stop()
     await window.sync_now()
     assert ctx.api.resumes[resume.id]["status"] == "applied"
+
+
+async def test_the_end_of_a_run_and_the_timer_sync(window, ctx):
+    window._running_changed(True)
+    assert not window._sync_debounce.isActive()
+    window._running_changed(False)
+    assert window._sync_debounce.isActive()  # the run's resumes go up in one push
+    window._sync_debounce.stop()
+    assert window._sync_timer.interval() == 12 * 3_600_000  # every 12 hours by default
+    ctx.settings.sync_every_hours = 0
+    window._apply_sync_interval()
+    assert not window._sync_timer.isActive()
+
+
+async def test_opening_a_page_does_not_sync(window, ctx):
+    for key in ("dashboard", "saved_jobs", "generator", "generated"):
+        window.show_page(key)
+        assert not window._sync_debounce.isActive()
 
 
 async def test_sync_panel_lists_rejected_rows(window, ctx, qtbot):
@@ -282,7 +301,7 @@ async def test_sync_panel_lists_rejected_rows(window, ctx, qtbot):
     await window.sync_now()
     panel = SyncPanel(window, ctx, window.toasts, window.sync_now)
     qtbot.addWidget(panel)
-    assert "1 record(s) the web app refused" in panel.rejected_title.text()
+    assert "1 record(s) the database refused" in panel.rejected_title.text()
     assert "at least 100 characters" in panel.rejected_list.text()
     assert panel.values["pending"].text() == "0 changes"
 
@@ -433,7 +452,7 @@ def test_check_duplicates_waits_for_a_generation_run(window, ctx):
 
 
 async def test_jobs_from_the_shared_list_arrive_with_a_shared_chip(window, ctx):
-    ctx.api.pool.push(
+    ctx.api.pool.publish(
         [
             {
                 "url": "https://jobright.ai/jobs/info/77",
@@ -444,11 +463,10 @@ async def test_jobs_from_the_shared_list_arrive_with_a_shared_chip(window, ctx):
                 "jdText": None,
                 "foundAt": to_iso(utcnow() - timedelta(days=1)),
             }
-        ]
+        ],
+        "someone-else",
     )
     window.show_page("saved_jobs")
-    assert window._sync_debounce.isActive()  # opening the page checks the shared list
-    window._sync_debounce.stop()
     await window.sync_now()
 
     page = window.saved_jobs
@@ -484,7 +502,7 @@ def test_status_change_updates_milestones_and_the_dashboard(window, ctx):
     assert window.dashboard.generated_tile.value.text() == "1"
 
 
-async def test_documents_come_from_the_web_renderer_and_are_cached(window, ctx):
+async def test_documents_are_made_on_this_pc_and_work_offline(window, ctx):
     add_resume(ctx.store, 1, company="Acme", role="Staff Engineer")
     window.show_page("generated")
     page = window.generated
@@ -494,14 +512,13 @@ async def test_documents_come_from_the_web_renderer_and_are_cached(window, ctx):
     assert target.parent == ctx.settings.downloads_dir and target.read_bytes().startswith(b"%PDF")
     assert "Saved to Downloads" in page.toasts.history[-1][1]
 
-    # Offline: the last rendered file is used, no request is made.
+    # Offline (and with the web app gone entirely): both formats are still made here.
     ctx.api.offline = True
     again = await page.download(page.rows[0], "pdf")
-    assert again == target and len(ctx.api.render_calls) == 1
-
-    # A format never rendered cannot be produced offline, and the user is told.
-    assert await page.download(page.rows[0], "docx") is None
-    assert page.toasts.history[-1][0] == "error"
+    assert again == target
+    docx = await page.download(page.rows[0], "docx")
+    assert docx is not None and docx.name == "Anthony Fox_Staff Engineer_Acme.docx"
+    assert docx.read_bytes().startswith(b"PK")
 
 
 async def test_details_drawer_shows_preview_description_and_json(window, ctx):
@@ -908,22 +925,23 @@ async def test_an_ended_session_asks_to_sign_in_again(window, ctx):
 
 async def test_rejected_saved_jobs_are_listed_in_the_sync_panel(window, ctx, qtbot):
     job = add_job(ctx.store, 1).job
-    original = ctx.api.sync_push
+    original = ctx.api.call
 
-    async def refuse_jobs(body):
-        result = await original(body)
-        result["savedJobs"] = [
-            {
-                "id": row["id"],
-                "result": "rejected",
-                "code": "invalid_row",
-                "reason": "url: URL must be a valid http or https address",
-            }
-            for row in body["savedJobs"]
-        ]
+    async def refuse_jobs(function, **args):
+        result = await original(function, **args)
+        if function == "desktop_sync_exchange":
+            result["savedJobs"] = [
+                {
+                    "id": row["id"],
+                    "result": "rejected",
+                    "code": "invalid_row",
+                    "reason": "url: URL must be a valid http or https address",
+                }
+                for row in args["p_push"]["savedJobs"]
+            ]
         return result
 
-    ctx.api.sync_push = refuse_jobs
+    ctx.api.call = refuse_jobs
     status = await window.sync_now()
     assert status.rejected == 1 and status.pending == 0
     assert ctx.store.get_saved_job(job.id).sync_error.startswith("url:")
@@ -949,6 +967,51 @@ async def test_test_connection_never_sends_the_token_over_plain_http(window, ctx
     assert ctx.api.base_url == "https://web.example"  # the saved address was never swapped
 
 
+def test_chatgpt_timing_defaults_and_the_settings_dialog_saves_each_case(window, ctx, qtbot):
+    from app.ui.dialogs import SettingsDialog
+
+    settings = ctx.settings
+    assert settings.chatgpt_open_seconds == 300, "ChatGPT gets 5 minutes to open by default"
+    assert settings.chatgpt_no_reply_seconds == 120
+    assert settings.chatgpt_reply_timeout_seconds == ctx.config.chatgpt_reply_timeout_seconds
+    assert settings.chatgpt_attempts == 3
+    assert settings.chatgpt_paste_pause_ms == 20
+
+    dialog = SettingsDialog(window, ctx, window.toasts, window.sync_now)
+    qtbot.addWidget(dialog)
+    assert dialog.chat_open.value() == 5 and dialog.chat_start.value() == 120
+    dialog.chat_open.setValue(8)
+    dialog.chat_start.setValue(180)
+    dialog.chat_reply.setValue(12)
+    dialog.chat_attempts.setValue(5)
+    dialog.chat_pause.setValue(0)
+    dialog.save()
+    assert (
+        settings.chatgpt_open_seconds,
+        settings.chatgpt_no_reply_seconds,
+        settings.chatgpt_reply_timeout_seconds,
+        settings.chatgpt_attempts,
+        settings.chatgpt_paste_pause_ms,
+    ) == (480, 180, 720, 5, 0)
+
+    again = SettingsDialog(window, ctx, window.toasts, window.sync_now)
+    qtbot.addWidget(again)
+    assert again.chat_open.value() == 8 and again.chat_attempts.value() == 5
+    again._chatgpt_defaults()
+    assert (again.chat_open.value(), again.chat_start.value(), again.chat_attempts.value()) == (5, 120, 3)
+    assert again.chat_pause.value() == 20
+
+
+def test_chatgpt_timing_values_out_of_range_are_kept_in_range(ctx):
+    settings = ctx.settings
+    settings.set("chatgpt_open_seconds", 99999)
+    settings.set("chatgpt_attempts", 0)
+    settings.set("chatgpt_paste_pause_ms", "nonsense")
+    assert settings.chatgpt_open_seconds == 1800
+    assert settings.chatgpt_attempts == 1
+    assert settings.chatgpt_paste_pause_ms == 20
+
+
 def test_a_database_error_never_carries_resume_text(tmp_path):
     import sqlalchemy
 
@@ -965,7 +1028,7 @@ def test_a_database_error_never_carries_resume_text(tmp_path):
         raise AssertionError("expected a database error")
 
 
-async def test_document_cache_uses_short_names_and_refreshes_after_a_day(tmp_path, monkeypatch):
+async def test_document_cache_uses_short_names_and_follows_the_template(tmp_path, monkeypatch):
     from app.services import documents as documents_module
 
     ctx = make_context(tmp_path)
@@ -979,10 +1042,18 @@ async def test_document_cache_uses_short_names_and_refreshes_after_a_day(tmp_pat
     first = await get()
     # A short fixed name on disk (Windows paths are limited); the real name travels beside it.
     assert first.path.name == "resume.pdf" and first.filename == "Anthony Fox_Engineer_Acme.pdf"
-    assert (await get()).path == first.path and len(ctx.api.render_calls) == 1  # fresh: no second request
+    made = first.path.stat().st_mtime_ns
+    assert (await get()).path == first.path and first.path.stat().st_mtime_ns == made  # cached: not made again
+    assert ctx.api.template_calls == 1  # the template is read once, not per file
 
-    monkeypatch.setattr(documents_module, "CACHE_FRESH_SECONDS", 0)
+    # An admin changes the template on the web: once it is read again, the file is made again.
+    monkeypatch.setattr(documents_module, "TEMPLATE_FRESH_SECONDS", 0)
+    ctx.api.template_reply = {"accentColor": "#B42318"}
     await get()
-    assert len(ctx.api.render_calls) == 2  # old: rendered again, so a template change arrives
+    assert ctx.api.template_calls == 2
+    content = PdfReader(str(first.path)).pages[0].get_contents().get_data()
+    assert b"0.7059 0.1373 0.0941 rg" in content  # the new accent colour
+
+    # Unreachable: the last template read is used, and the file still serves.
     ctx.api.offline = True
-    assert (await get()).path == first.path  # unreachable: the old file still serves
+    assert (await get()).path == first.path

@@ -30,7 +30,9 @@ SCHEMA_TEXT = '{"contact": {"fullName": "string"}, "summary": ["string"]}'
 class FakeApi(FakeServer):
     def __init__(self) -> None:
         super().__init__()
-        self.render_calls: list[dict[str, Any]] = []
+        self.template_calls = 0
+        #: The active template's settings as Supabase returns them (None: no active row).
+        self.template_reply: dict[str, Any] | None = {"accentColor": "#155EEF"}
         self.validate_calls: list[str] = []
         self.check_calls: list[dict[str, Any]] = []
         #: Replies to validate-resume, in order; the last one repeats.
@@ -54,17 +56,17 @@ class FakeApi(FakeServer):
         self._check()
         return {"outputSchema": SCHEMA_TEXT, "limits": {"jobDescriptionMin": 100}, "groqAvailable": True}
 
-    async def validate_resume(self, model_output: str) -> dict[str, Any]:
-        self._check()
+    def check_resume(self, model_output: str) -> dict[str, Any]:
+        """Stands in for the local resume check (the fixture ChatGPT replies are not resumes)."""
         self.validate_calls.append(model_output)
         index = min(len(self.validate_calls) - 1, len(self.validate_replies) - 1)
         return self.validate_replies[index]
 
-    async def render(self, resume: Any, company: str | None, role: str | None, fmt: str) -> tuple[bytes, str]:
+    async def active_template(self) -> dict[str, Any] | None:
+        """Stands in for Supabase's resume_templates row (the active one)."""
         self._check()
-        self.render_calls.append({"company": company, "role": role, "format": fmt})
-        name = f"{resume['contact']['fullName']}_{role}_{company}.{fmt}"
-        return (MINIMAL_PDF if fmt == "pdf" else b"PK\x03\x04docx"), name
+        self.template_calls += 1
+        return self.template_reply
 
     async def extract_validate(self, payload: dict[str, Any]) -> dict[str, Any]:
         self._check()
@@ -130,11 +132,12 @@ def make_context(
         auth=auth,
         api=fake,  # type: ignore[arg-type]
         store=store,
-        sync=SyncEngine(store, fake),  # type: ignore[arg-type]
-        documents=DocumentService(fake, user.id),  # type: ignore[arg-type]
+        sync=SyncEngine(store, fake, device_id="pc-test"),  # type: ignore[arg-type]
+        documents=DocumentService(user.id, fake.active_template),
         user=user,
     )
     ctx.output_schema = SCHEMA_TEXT
+    ctx.check_resume = fake.check_resume
     ctx.settings.downloads_dir = tmp_path / "Downloads"
     return ctx
 

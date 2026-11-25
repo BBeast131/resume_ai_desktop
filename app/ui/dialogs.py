@@ -7,9 +7,26 @@ from pathlib import Path
 import shiboken6
 from PySide6.QtCore import QUrl
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import QComboBox, QFileDialog, QGridLayout, QHBoxLayout, QLineEdit, QSpinBox, QWidget
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QComboBox,
+    QFileDialog,
+    QGridLayout,
+    QHBoxLayout,
+    QLineEdit,
+    QSpinBox,
+    QWidget,
+)
 
+from app.browser.profile import background_full_speed, set_background_full_speed
 from app.config import APP_VERSION, is_safe_web_url, user_data_dir
+from app.services.settings import (
+    CHATGPT_ATTEMPTS,
+    CHATGPT_NO_REPLY_SECONDS,
+    CHATGPT_OPEN_SECONDS,
+    CHATGPT_PASTE_PAUSE_MS,
+    SYNC_HOURS,
+)
 from app.sync.api_client import ApiError
 from app.sync.engine import SyncStatus
 from app.ui.context import AppContext, spawn
@@ -64,13 +81,17 @@ def sync_chip_icon(status: SyncStatus) -> tuple[str, str]:
     return "cloud-check", "#4ADE80"
 
 
+def sync_schedule_text(hours: int) -> str:
+    return "with no timer" if hours <= 0 else f"every {hours} hour{'s' if hours != 1 else ''}"
+
+
 class SyncPanel(Modal):
     def __init__(self, parent: QWidget, ctx: AppContext, toasts: ToastHost, sync_now) -> None:  # type: ignore[no-untyped-def]
         super().__init__(parent, 460)
         self.ctx = ctx
         self.toasts = toasts
         self._sync_now = sync_now
-        self.add_title("Sync with the web app", ctx.settings.web_app_url)
+        self.add_title("Sync", "Straight with your account's database (Supabase), not through the web app")
 
         grid = QGridLayout()
         grid.setHorizontalSpacing(16)
@@ -99,8 +120,9 @@ class SyncPanel(Modal):
 
         self.body.addWidget(
             label(
-                "If automatic sync cannot be used, export a copy of the database and use Import DB on the web app's "
-                "Generated Resumes page.",
+                f"Syncs at start-up, at the start and end of each generation run, when you close the app, "
+                f"{sync_schedule_text(ctx.settings.sync_every_hours)}, and when you press Sync now. If sync cannot "
+                "be used, export a copy of the database and use Import DB on the web app's Generated Resumes page.",
                 "Small",
                 wrap=True,
             )
@@ -141,7 +163,7 @@ class SyncPanel(Modal):
         self.rejected_title.setVisible(bool(lines))
         self.rejected_list.setVisible(bool(lines))
         if lines:
-            self.rejected_title.setText(f"{len(lines)} record(s) the web app refused")
+            self.rejected_title.setText(f"{len(lines)} record(s) the database refused")
             shown = lines[:8] + ([f"…and {len(lines) - 8} more"] if len(lines) > 8 else [])
             self.rejected_list.setText("\n".join(shown))
 
@@ -151,12 +173,13 @@ class SyncPanel(Modal):
 
     async def _sync(self) -> None:
         status = await self._sync_now()
-        self.update_status(status)
+        if shiboken6.isValid(self) and self.isVisible():  # the panel may have been closed meanwhile
+            self.update_status(status)
 
 
 class SettingsDialog(Modal):
     def __init__(self, parent: QWidget, ctx: AppContext, toasts: ToastHost, sync_now) -> None:  # type: ignore[no-untyped-def]
-        super().__init__(parent, 520)
+        super().__init__(parent, 600)
         self.ctx = ctx
         self.toasts = toasts
         self._sync_now = sync_now
@@ -185,11 +208,16 @@ class SettingsDialog(Modal):
         self.candidate.setPlaceholderText(ctx.user.full_name)
         add("Name on resumes", self.candidate, "Leave empty to use your account's full name.")
 
-        self.interval = QSpinBox()
-        self.interval.setRange(5, 720)
-        self.interval.setSuffix(" min")
-        self.interval.setValue(settings.sync_interval_minutes)
-        add("Sync every", self.interval)
+        self.interval = QComboBox()
+        for hours in SYNC_HOURS:
+            self.interval.addItem(
+                "Off (start-up, runs, closing and Sync now only)"
+                if hours == 0
+                else f"Every {hours} hour{'s' if hours != 1 else ''}",
+                hours,
+            )
+        self.interval.setCurrentIndex(max(0, self.interval.findData(settings.sync_every_hours)))
+        add("Automatic sync", self.interval, "Besides start-up, each generation run, closing the app and Sync now.")
 
         self.seconds = QSpinBox()
         self.seconds.setRange(1, 30)
@@ -214,6 +242,8 @@ class SettingsDialog(Modal):
         self.period.setCurrentIndex(max(0, self.period.findData(settings.dashboard_period)))
         add("Default Dashboard period", self.period)
         self.body.addLayout(grid)
+        self._add_generation(settings)
+        self._add_chatgpt_timing(settings)
 
         tools = QHBoxLayout()
         tools.setSpacing(8)
@@ -241,6 +271,85 @@ class SettingsDialog(Modal):
         save.clicked.connect(lambda _checked=False: self.save())
         self.add_buttons(cancel, save)
 
+    @staticmethod
+    def _spin(low: int, high: int, suffix: str, value: int, step: int = 1) -> QSpinBox:
+        spin = QSpinBox()
+        spin.setRange(low, high)
+        spin.setSingleStep(step)
+        spin.setSuffix(suffix)
+        spin.setValue(max(low, min(high, value)))
+        return spin
+
+    def _add_generation(self, settings) -> None:  # type: ignore[no-untyped-def]
+        """Settings > Generation: what each ChatGPT reply carries, and how the browser runs."""
+        self.body.addWidget(label("Generation", "SectionTitle"))
+        self.cover_letter = QCheckBox("Write a cover letter with each resume")
+        self.cover_letter.setChecked(settings.write_cover_letter)
+        self.site_questions = QCheckBox("Read the job site's application questions and answer them with the resume")
+        self.site_questions.setChecked(settings.answer_site_questions)
+        self.site_questions.setToolTip("Autopilot uses these answers when it fills the application form.")
+        self.full_speed = QCheckBox("Hidden job-site tabs at full speed (more CPU; after a restart)")
+        self.full_speed.setChecked(background_full_speed())
+        self.full_speed.setToolTip(
+            "Off: hidden JobRight and HiringCafe tabs slow down like in Chrome. The ChatGPT tab always keeps running."
+        )
+        for box in (self.cover_letter, self.site_questions, self.full_speed):
+            self.body.addWidget(box)
+
+    def _add_chatgpt_timing(self, settings) -> None:  # type: ignore[no-untyped-def]
+        """Settings > ChatGPT timing: every ChatGPT wait, one box per case."""
+        self.body.addWidget(label("ChatGPT timing", "SectionTitle"))
+        timing = QGridLayout()
+        timing.setHorizontalSpacing(12)
+        timing.setVerticalSpacing(8)
+        timing.setColumnStretch(1, 1)
+        timing.setColumnStretch(3, 1)
+
+        self.chat_open = self._spin(1, 30, " min", round(settings.chatgpt_open_seconds / 60))
+        self.chat_open.setToolTip("How long a ChatGPT tab may take to load and show its message box.")
+        self.chat_start = self._spin(30, 900, " s", settings.chatgpt_no_reply_seconds, 10)
+        self.chat_start.setToolTip("After the prompt is sent: how long ChatGPT may take to start answering.")
+        self.chat_reply = self._spin(2, 30, " min", round(settings.chatgpt_reply_timeout_seconds / 60))
+        self.chat_reply.setToolTip("The longest one whole reply may take.")
+        self.chat_attempts = self._spin(1, 10, "", settings.chatgpt_attempts)
+        self.chat_attempts.setToolTip("Fresh chats tried for one job before it is set aside.")
+        self.chat_pause = self._spin(0, 1000, " ms", settings.chatgpt_paste_pause_ms, 10)
+        self.chat_pause.setToolTip(
+            "The pause after each pasted slice of the prompt (slices are up to 8,000 characters)."
+        )
+        defaults = button("Defaults")
+        defaults.clicked.connect(lambda _checked=False: self._chatgpt_defaults())
+
+        cells = (
+            ("Open wait (page + message box)", self.chat_open),
+            ("Reply must start within", self.chat_start),
+            ("Whole reply limit", self.chat_reply),
+            ("Tries per job (fresh chats)", self.chat_attempts),
+            ("Pause after each prompt slice", self.chat_pause),
+        )
+        for index, (caption, widget) in enumerate(cells):
+            row, column = divmod(index, 2)
+            timing.addWidget(label(caption, "FieldLabel", wrap=True), row, column * 2)
+            timing.addWidget(widget, row, column * 2 + 1)
+        timing.addWidget(defaults, 2, 3)
+        self.body.addLayout(timing)
+        self.body.addWidget(
+            label(
+                "A sign-in or human check in the ChatGPT tab always waits for you, with no time limit. "
+                "When ChatGPT does not open, start or finish in time, the app opens a fresh chat and sends "
+                "the prompt again, up to the number of tries.",
+                "Small",
+                wrap=True,
+            )
+        )
+
+    def _chatgpt_defaults(self) -> None:
+        self.chat_open.setValue(CHATGPT_OPEN_SECONDS // 60)
+        self.chat_start.setValue(CHATGPT_NO_REPLY_SECONDS)
+        self.chat_reply.setValue(round(self.ctx.config.chatgpt_reply_timeout_seconds / 60))
+        self.chat_attempts.setValue(CHATGPT_ATTEMPTS)
+        self.chat_pause.setValue(CHATGPT_PASTE_PAUSE_MS)
+
     def _browse(self) -> None:
         folder = QFileDialog.getExistingDirectory(self, "Downloads folder", self.downloads.text())
         if folder:
@@ -255,10 +364,19 @@ class SettingsDialog(Modal):
         changed_url = url != settings.web_app_url
         settings.web_app_url = url
         settings.candidate_name = self.candidate.text()
-        settings.sync_interval_minutes = self.interval.value()
+        settings.sync_every_hours = int(self.interval.currentData())
         settings.automation_seconds = self.seconds.value()
         settings.downloads_dir = Path(self.downloads.text())
         settings.dashboard_period = str(self.period.currentData())
+        settings.chatgpt_open_seconds = self.chat_open.value() * 60
+        settings.chatgpt_no_reply_seconds = self.chat_start.value()
+        settings.chatgpt_reply_timeout_seconds = self.chat_reply.value() * 60
+        settings.chatgpt_attempts = self.chat_attempts.value()
+        settings.chatgpt_paste_pause_ms = self.chat_pause.value()
+        settings.write_cover_letter = self.cover_letter.isChecked()
+        settings.answer_site_questions = self.site_questions.isChecked()
+        if self.full_speed.isChecked() != background_full_speed():
+            set_background_full_speed(self.full_speed.isChecked())
         if changed_url:
             self.ctx.api.base_url = url
         self.ctx.changed("settings")

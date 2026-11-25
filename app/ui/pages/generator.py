@@ -7,7 +7,10 @@ happens to a job; this page shows it and collects the user's answers.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
+import logging
+import time
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -17,6 +20,7 @@ from PySide6.QtCore import Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices, QTextCharFormat, QTextCursor
 from PySide6.QtWebEngineCore import QWebEngineProfile
 from PySide6.QtWidgets import (
+    QApplication,
     QCheckBox,
     QDialog,
     QFileDialog,
@@ -46,7 +50,12 @@ from app.ui.context import AppContext, spawn
 from app.ui.theme import tokens
 from app.ui.widgets.common import Modal, PageHeader, ToastHost, button, label, repolish, shadow
 
+log = logging.getLogger(__name__)
+
 STEPS = ("Extract Job Info", "Generate with ChatGPT", "Validate & Save")
+#: Automation: after the run closed itself on a ChatGPT problem (or stopped unexpectedly), it
+#: starts again this long after, and again after each further problem, until it works.
+AUTO_RESTART_SECONDS = 5 * 60
 QUEUE_ICONS = {
     "pending": ("circle", "placeholder"),
     "current": ("dot", "primary"),
@@ -102,14 +111,28 @@ class Stepper(QWidget):
 
 
 class QueueItem(QWidget):
-    def __init__(self, job: SavedJob) -> None:
+    #: The checkbox changed (job id, checked).
+    toggled = Signal(str, bool)
+
+    def __init__(self, job: SavedJob, checked: bool = False, selectable: bool = True) -> None:
         super().__init__()
         self.job_id = job.id
         self.state = "attention" if job.attention_reason else "skipped" if job.skip_reason else "pending"
         layout = QHBoxLayout(self)
         layout.setContentsMargins(12, 9, 10, 9)
         layout.setSpacing(10)
-        self.icon = QLabel()
+        # Human Check can generate only the jobs ticked here.
+        # Every child gets its parent at once: a parentless widget made visible becomes a
+        # window of its own for a moment (the small blank box that flickered on every change).
+        self.check = QCheckBox(self)
+        self.check.setObjectName("QueueCheck")
+        self.check.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.check.setToolTip("Select this job: Human Check can generate only the selected jobs")
+        self.check.setChecked(checked)
+        self.check.toggled.connect(lambda on: self.toggled.emit(self.job_id, on))
+        layout.addWidget(self.check)
+        self.check.setHidden(not selectable)
+        self.icon = QLabel(self)
         self.icon.setFixedSize(18, 18)
         layout.addWidget(self.icon)
         text = QVBoxLayout()
@@ -138,6 +161,15 @@ class QueueItem(QWidget):
             "warning": t.warning,
         }[color_key]
         self.icon.setPixmap(icons.pixmap(name, color, 18))
+
+    def set_selectable(self, selectable: bool) -> None:
+        self.check.setHidden(not selectable)
+
+    def mouseReleaseEvent(self, event) -> None:  # noqa: N802
+        # A click anywhere on the row ticks it, like a list of checkboxes.
+        if self.check.isVisible() and event.button() == Qt.MouseButton.LeftButton:
+            self.check.toggle()
+        super().mouseReleaseEvent(event)
 
 
 class ReviewPanel(QFrame):
@@ -298,6 +330,13 @@ class GeneratorPage(QWidget):
         self.run_task: asyncio.Future[Any] | None = None
         self.last_resume_id: str | None = None
         self.queue_items: dict[str, QueueItem] = {}
+        self._queue_signature: list[tuple[Any, ...]] | None = None
+        #: The job list changed while another page was in front: redrawn when this page is shown.
+        self._queue_stale = False
+        #: Jobs ticked in the queue (Human Check can generate only these).
+        self.selected: set[str] = set()
+        #: The jobs the current run is limited to; None for the whole queue.
+        self.run_only: list[str] | None = None
         self._answer: asyncio.Future[Any] | None = None
         self._last_logged_step = (0, "")
         self._countdown_timer = QTimer(self)
@@ -307,6 +346,13 @@ class GeneratorPage(QWidget):
         self._countdown_left = 0.0
         self._countdown_done: Any = None
         self._countdown_text = ""
+        #: How the last run was started (mode, include attention, include skipped, only these),
+        #: so an automatic restart repeats it.
+        self._run_args: tuple[Mode, bool, bool, list[str] | None] | None = None
+        #: Automatic restarts in a row without a resume generated.
+        self.restart_attempt = 0
+        #: A restart countdown is on screen.
+        self.restart_pending = False
         t = tokens()
 
         layout = QVBoxLayout(self)
@@ -364,8 +410,24 @@ class GeneratorPage(QWidget):
         queue_layout = QVBoxLayout(queue_card)
         queue_layout.setContentsMargins(1, 1, 1, 1)
         queue_layout.setSpacing(0)
+        title_row = QFrame()
+        title_row.setObjectName("QueueHeader")
+        title_layout = QHBoxLayout(title_row)
+        title_layout.setContentsMargins(0, 0, 8, 0)
+        title_layout.setSpacing(4)
         self.queue_title = label("Job Queue (0)", "QueueTitle")
-        queue_layout.addWidget(self.queue_title)
+        title_layout.addWidget(self.queue_title, 1)
+        self.select_all = button("All", "ghost", tooltip="Select every job in the queue")
+        self.select_all.clicked.connect(lambda _checked=False: self.set_selection(set(self.queue_items)))
+        self.select_none = button("Clear", "ghost", tooltip="Clear the selection")
+        self.select_none.clicked.connect(lambda _checked=False: self.set_selection(set()))
+        title_layout.addWidget(self.select_all)
+        title_layout.addWidget(self.select_none)
+        queue_layout.addWidget(title_row)
+        self.selection_note = label("", "QueueSelection", wrap=True)
+        self.selection_note.setContentsMargins(14, 6, 14, 6)
+        self.selection_note.hide()
+        queue_layout.addWidget(self.selection_note)
         self.queue = QListWidget()
         self.queue.setSelectionMode(QListWidget.SelectionMode.NoSelection)
         self.queue.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -418,13 +480,20 @@ class GeneratorPage(QWidget):
         browser_layout.setContentsMargins(1, 1, 1, 1)
         # A run keeps going while another sidebar tab is in front, so its pages must keep rendering.
         self.browser = (
-            BrowserWidget(profile, keep_pages_active=True, closable_tabs=False) if profile is not None else None
+            BrowserWidget(profile, keep_pages_active=True, closable_tabs=True) if profile is not None else None
         )  # type: ignore[assignment]
         if self.browser is not None:
             browser_layout.addWidget(self.browser)
             # The address bar is yours: open ChatGPT, sign in, or finish a step by hand.
             self.browser.set_address_editable(True)
-            self.browser.tabs.setTabsClosable(True)  # until a run starts
+            # Every tab has its X; the tabs a running job is working in refuse to close.
+            self.browser.tabs.setTabsClosable(True)
+            self.browser.in_use = lambda view: self.pipeline is not None and view in self.pipeline.busy_tabs
+            self.browser.close_refused.connect(
+                lambda _view: self.toasts.show(
+                    "The run is working in this tab. It closes by itself when the job is done.", "info"
+                )
+            )
         self.splitter.addWidget(browser_card)
         self.review_panel = ReviewPanel(ctx.limits)
         self.review_panel.next_clicked.connect(self._force_next)
@@ -511,10 +580,21 @@ class GeneratorPage(QWidget):
         """Saved jobs arrived from outside this page (the shared list)."""
         self._on_changed("jobs")
 
+    def _out_of_sight(self) -> bool:
+        """The window is on screen but another page is in front (redrawing now would be wasted work)."""
+        top = self.window()
+        return top is not None and top is not self and top.isVisible() and not self.isVisible()
+
     def _on_changed(self, kind: str) -> None:
         if kind == "jobs":
             if self.running:
                 self._append_new_jobs()  # a job saved in Job Search while the run is going
+            elif self._out_of_sight():
+                # Saving jobs in Job Search must not redraw a queue nobody is looking at: the count
+                # stays current, the rows are redrawn when this page is shown.
+                self._queue_stale = True
+                count = len(self.ctx.store.list_saved_jobs(light=True))
+                self.queue_title.setText(f"Job Queue ({count})")
             else:
                 self.refresh_queue()
         self._sync_controls()
@@ -522,7 +602,8 @@ class GeneratorPage(QWidget):
     def _append_new_jobs(self) -> None:
         jobs = self.ctx.store.list_saved_jobs(light=True)
         for job in jobs:
-            if job.id not in self.queue_items:
+            # A run limited to selected jobs does not take in new ones.
+            if job.id not in self.queue_items and self.run_only is None:
                 self._add_queue_item(job)
         # Jobs that left the list meanwhile (removed, or done on another PC) will not run.
         active = {job.id for job in jobs}
@@ -534,11 +615,51 @@ class GeneratorPage(QWidget):
         self.queue_empty.setVisible(not self.queue_items)
 
     def _add_queue_item(self, job: SavedJob) -> None:
-        widget = QueueItem(job)
+        widget = QueueItem(job, job.id in self.selected, selectable=not self.running)
+        widget.toggled.connect(self._toggled)
         item = QListWidgetItem(self.queue)
         item.setSizeHint(widget.sizeHint())
         self.queue.setItemWidget(item, widget)
         self.queue_items[job.id] = widget
+
+    # -- selection (Human Check: generate only these) ---------------------------------------
+
+    def _toggled(self, job_id: str, checked: bool) -> None:
+        if checked:
+            self.selected.add(job_id)
+        else:
+            self.selected.discard(job_id)
+        self._sync_selection()
+
+    def set_selection(self, job_ids: set[str]) -> None:
+        self.selected = {job_id for job_id in job_ids if job_id in self.queue_items}
+        for job_id, widget in self.queue_items.items():
+            widget.check.blockSignals(True)
+            widget.check.setChecked(job_id in self.selected)
+            widget.check.blockSignals(False)
+        self._sync_selection()
+
+    def selected_ids(self) -> list[str]:
+        """The ticked jobs, in queue order (oldest first)."""
+        return [job_id for job_id in self.queue_items if job_id in self.selected]
+
+    def _sync_selection(self) -> None:
+        running = self.running
+        for widget in self.queue_items.values():
+            widget.set_selectable(not running)
+        idle = not running and bool(self.queue_items)
+        self.select_all.setVisible(idle)
+        self.select_none.setVisible(idle and bool(self.selected))
+        count = len(self.selected)
+        if running and self.run_only is not None:
+            n = len(self.run_only)
+            text = f"Generating only the {n} selected job{'s' if n != 1 else ''}."
+        elif not running and count:
+            text = f"{count} selected · Human Check generates only these."
+        else:
+            text = ""
+        self.selection_note.setText(text)
+        self.selection_note.setVisible(bool(text))
 
     def refresh(self) -> None:
         self.refresh_queue()
@@ -546,13 +667,33 @@ class GeneratorPage(QWidget):
 
     def refresh_queue(self) -> None:
         jobs = self.ctx.store.list_saved_jobs(light=True)
-        self.queue.clear()
-        self.queue_items.clear()
-        for job in jobs:
-            self._add_queue_item(job)
+        if self.running and self.run_only is not None:
+            # A run limited to the selected jobs shows only those.
+            only = set(self.run_only)
+            jobs = [job for job in jobs if job.id in only]
+        signature: list[tuple[Any, ...]] = [(self.running,)]
+        signature += [(job.id, job.company, job.role, job.attention_reason, job.skip_reason) for job in jobs]
+        if signature != self._queue_signature or len(self.queue_items) != len(jobs):
+            # Rebuilt only when the list really changed: a sync or a save elsewhere often
+            # leaves it as it was, and rebuilding hundreds of rows is not free.
+            started = time.perf_counter()
+            self._queue_signature = signature
+            self.queue.setUpdatesEnabled(False)
+            try:
+                self.queue.clear()
+                self.queue_items.clear()
+                for job in jobs:
+                    self._add_queue_item(job)
+            finally:
+                self.queue.setUpdatesEnabled(True)
+            log.info("ui.rebuild page=generator rows=%d ms=%d", len(jobs), int((time.perf_counter() - started) * 1000))
+        if not self.running:
+            # Jobs that left the list (generated, removed) leave the selection too.
+            self.selected &= set(self.queue_items)
         self.queue_title.setText(f"Job Queue ({len(jobs)})")
         self.queue.setVisible(bool(jobs))
         self.queue_empty.setVisible(not jobs)
+        self._sync_selection()
 
     def start_problem(self) -> str | None:
         """Why Start cannot be pressed, in plain words; None when it can."""
@@ -684,6 +825,10 @@ class GeneratorPage(QWidget):
 
     def showEvent(self, event) -> None:  # noqa: N802
         super().showEvent(event)
+        if self._queue_stale and not self.running:
+            self._queue_stale = False
+            self.refresh_queue()
+            self._sync_controls()
         # Before a run the browser shows ChatGPT, so you can check you are signed in.
         if self.browser is not None and not self.running and not self.browser.views():
             self.browser.add_tab(self.chatgpt_url or CHATGPT_URL)
@@ -701,35 +846,57 @@ class GeneratorPage(QWidget):
             return
         if self.start_problem() is not None:
             return
+        if self.restart_pending:
+            self.cancel_auto_restart()  # you are starting a run yourself
+        selected = self.selected_ids()
         dialog = StartDialog(
             self,
             self.ctx.settings.start_mode,
             self.ctx.store.attention_count(),
             self.ctx.settings.automation_seconds,
             self.ctx.store.skipped_count(),
+            selected_count=len(selected),
         )
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
         self.ctx.settings.start_mode = dialog.mode
-        self.begin(dialog.mode, dialog.include_attention, dialog.include_skipped)
+        only = selected if dialog.only_selected else None
+        self.begin(dialog.mode, dialog.include_attention, dialog.include_skipped, only_ids=only)
 
-    def begin(self, mode: Mode, include_attention: bool = False, include_skipped: bool = False) -> asyncio.Future[Any]:
+    def begin(
+        self,
+        mode: Mode,
+        include_attention: bool = False,
+        include_skipped: bool = False,
+        only_ids: list[str] | None = None,
+    ) -> asyncio.Future[Any]:
         self.last_resume_id = None
-        self.refresh_queue()
+        self.run_only = list(only_ids) if only_ids else None
+        self._run_args = (mode, include_attention, include_skipped, self.run_only)
         self.board.setCurrentWidget(self.run_area)
         self._show_run_header(True)
-        if self.browser is not None:
-            self.browser.tabs.setTabsClosable(False)  # the run owns its tabs until it ends
         self.review_panel.hide()
         self.log_view.clear()
         self.log(f"Run started: {'Automation' if mode == 'automation' else 'Human Check'} mode")
-        kwargs: dict[str, Any] = {"include_attention": include_attention, "include_skipped": include_skipped}
+        if self.run_only is not None:
+            self.log(f"Only the {len(self.run_only)} selected job(s)")
+        kwargs: dict[str, Any] = {
+            "include_attention": include_attention,
+            "include_skipped": include_skipped,
+            "only_ids": self.run_only,
+        }
         if self.chatgpt_url:
             kwargs["chatgpt_url"] = self.chatgpt_url
+        # Automation closes the run on a ChatGPT problem instead of waiting on an alert, and
+        # this page starts it again later (see AUTO_RESTART_SECONDS).
+        kwargs["auto_restart"] = mode == "automation"
         self.pipeline = Pipeline(self.ctx, self, mode, **kwargs)
         self.pipeline.on_generated = self._generated
-        self.pipeline.before_job = self.ctx.sync.sync
+        # One sync before the first job; then a two-PC claim before each job (no sync per job).
+        self.pipeline.before_run = self.ctx.sync.sync
+        self.pipeline.claim = self.ctx.sync.claim
         self.run_task = spawn(self._run())
+        self.refresh_queue()  # after run_task is set: the queue shows what this run works on
         self._sync_controls()
         self.running_changed.emit(True)
         return self.run_task
@@ -740,8 +907,15 @@ class GeneratorPage(QWidget):
 
     async def _run(self) -> RunSummary:
         assert self.pipeline is not None
+        pipeline = self.pipeline
         try:
-            summary = await self.pipeline.run()
+            summary = await pipeline.run()
+        except Exception as error:  # noqa: BLE001 - a bug must not leave the run half-open
+            log.error("generator.run_crashed %s", type(error).__name__)  # the type only
+            summary = pipeline.summary
+            summary.stopped = True
+            summary.halted = "The run stopped unexpectedly."
+            self.log(f"Run closed: {summary.halted}")
         finally:
             self._hide_cards()
             self.review_panel.hide()
@@ -749,10 +923,9 @@ class GeneratorPage(QWidget):
             self._show_run_header(False)
             if self.browser is None:
                 self.board.setCurrentIndex(0)
-            else:
-                self.browser.tabs.setTabsClosable(True)
             self.run_task = None
             self.pipeline = None
+            self.run_only = None
             self.refresh_queue()
             self._sync_controls()
             self.running_changed.emit(False)
@@ -760,8 +933,80 @@ class GeneratorPage(QWidget):
             f"Run finished: {summary.generated} generated, {len(summary.skipped)} skipped, "
             f"{len(summary.attention)} need attention"
         )
+        if summary.generated:
+            self.restart_attempt = 0  # generating works (again)
+        if summary.halted and pipeline.mode == "automation" and self._jobs_left():
+            self._schedule_restart(summary.halted)
+            return summary
+        self.restart_attempt = 0
         self.show_summary(summary)
         return summary
+
+    # ------------------------------------------------------------------
+    # Automatic restart (Automation)
+    # ------------------------------------------------------------------
+
+    def _jobs_left(self) -> bool:
+        """Whether a restarted run would have anything to do."""
+        if self._run_args is None:
+            return False
+        _mode, include_attention, include_skipped, only = self._run_args
+        if only is not None:
+            ids = {job.id for job in self.ctx.store.queue(include_attention=True, include_skipped=True, light=True)}
+            return any(job_id in ids for job_id in only)
+        return bool(
+            self.ctx.store.queue(include_attention=include_attention, include_skipped=include_skipped, light=True)
+        )
+
+    def _schedule_restart(self, reason: str) -> None:
+        self.restart_attempt += 1
+        self.restart_pending = True
+        minutes = max(1, round(AUTO_RESTART_SECONDS / 60))
+        self.log(
+            f"Generation closed. It starts again in {minutes} minute{'s' if minutes != 1 else ''} "
+            f"(automatic restart {self.restart_attempt})."
+        )
+        self.board.setCurrentWidget(self.run_area)
+        self._countdown_start(
+            AUTO_RESTART_SECONDS,
+            f"{reason} Generation was closed; it starts again in {{n}}.",
+            on_done=lambda finished: self._auto_restart() if finished else None,
+            title=f"Restarting automatically ({self.restart_attempt})",
+            buttons=[
+                ("Don't restart", "", self.cancel_auto_restart),
+                ("Restart now", "primary", lambda: self._countdown_finish(True)),
+            ],
+        )
+        self._sync_controls()
+
+    def _auto_restart(self) -> None:
+        self.restart_pending = False
+        if self.running or self._run_args is None:
+            return
+        if self.start_problem() is not None:
+            self.log("Automatic restart skipped: the run cannot start (see the message above the Start button).")
+            self.restart_attempt = 0
+            return
+        if not self._jobs_left():
+            self.log("Automatic restart skipped: no jobs left.")
+            self.restart_attempt = 0
+            return
+        mode, include_attention, include_skipped, only = self._run_args
+        self.begin(mode, include_attention, include_skipped, only_ids=only)
+        self.log(f"Automatic restart {self.restart_attempt}")
+
+    def cancel_auto_restart(self) -> None:
+        """Don't restart: the pending automatic restart is called off."""
+        if not self.restart_pending:
+            return
+        self.restart_pending = False
+        self.restart_attempt = 0
+        self._countdown_timer.stop()
+        self._countdown_done = None
+        self.countdown_card.hide()
+        self._place_cards()
+        self.log("Automatic restart cancelled.")
+        self._sync_controls()
 
     def stop_step(self) -> None:
         """Human Check: stop only the automatic part of the current step; you finish it."""
@@ -918,6 +1163,28 @@ class GeneratorPage(QWidget):
             self._hide_cards()
         return "retry" if result == "retry" else "stop"
 
+    async def person_needed(self, message: str) -> str:
+        """ChatGPT needs a person (sign-in or human check). No time limit: the pipeline cancels
+        this wait by itself as soon as the ChatGPT tab is ready again."""
+        future = self._wait()
+        self._show_alert(
+            "ChatGPT needs you",
+            f"{message} You can also press Continue now once it is done.",
+            [
+                ("Stop run", "", lambda: self._resolve("stop")),
+                ("Continue now", "primary", lambda: self._resolve("continue")),
+            ],
+        )
+        with contextlib.suppress(RuntimeError):
+            QApplication.alert(self.window(), 0)  # flash the taskbar button
+        try:
+            result = await future
+        finally:
+            if self._answer is future:
+                self._answer = None
+            self._hide_cards()
+        return "stop" if result == "stop" else "continue"
+
     async def web_unreachable(self, message: str) -> str:
         future = self._wait()
         self._show_alert(
@@ -1037,8 +1304,13 @@ class GeneratorPage(QWidget):
 
     def _countdown_paint(self) -> None:
         whole = max(0, int(self._countdown_left + 0.999))
-        self.countdown_text.setText(self._countdown_text.replace("{n}", str(whole)))
-        self.countdown_seconds.setText(f"{whole}s")
+        if self._countdown_total >= 60:  # minutes: "4:59"
+            shown = f"{whole // 60}:{whole % 60:02d}"
+            self.countdown_text.setText(self._countdown_text.replace("{n}", shown))
+            self.countdown_seconds.setText(shown)
+        else:
+            self.countdown_text.setText(self._countdown_text.replace("{n}", str(whole)))
+            self.countdown_seconds.setText(f"{whole}s")
         self.countdown_bar.setValue(int(1000 * self._countdown_left / self._countdown_total))
 
     def _countdown_tick(self) -> None:
@@ -1165,8 +1437,17 @@ class ModeCard(QFrame):
 
 
 class StartDialog(Modal):
-    def __init__(self, parent: QWidget, mode: str, attention_count: int, seconds: int, skipped_count: int = 0) -> None:
+    def __init__(
+        self,
+        parent: QWidget,
+        mode: str,
+        attention_count: int,
+        seconds: int,
+        skipped_count: int = 0,
+        selected_count: int = 0,
+    ) -> None:
         super().__init__(parent, 440)
+        self.selected_count = selected_count
         self.mode: Mode = "human" if mode == "human" else "automation"
         self.add_title("Start Resume Generation", "Choose how you want to process the saved jobs.")
         self.automation = ModeCard(
@@ -1185,6 +1466,15 @@ class StartDialog(Modal):
         self.retry_skipped.setToolTip("Jobs an earlier run skipped; they stay in Saved Jobs marked Skipped")
         self.retry_skipped.setVisible(skipped_count > 0)
         self.body.addWidget(self.retry_skipped)
+        # Human Check only: the jobs ticked in the queue.
+        plural = "s" if selected_count != 1 else ""
+        self.only = QCheckBox(f"Generate only the {selected_count} selected job{plural}")
+        self.only.setToolTip("Only the jobs ticked in the Job Queue, oldest first. Untick to run the whole queue.")
+        self.only.setChecked(True)
+        self.body.addWidget(self.only)
+        self.only_note = label("", "Small", wrap=True)
+        self.body.addWidget(self.only_note)
+        self.only.toggled.connect(lambda _on: self._sync_only())
         cancel = button("Cancel")
         self.start = button("Start", "primary")
         cancel.clicked.connect(self.reject)
@@ -1197,6 +1487,28 @@ class StartDialog(Modal):
         self.mode = "human" if mode == "human" else "automation"
         self.automation.set_selected(self.mode == "automation")
         self.human.set_selected(self.mode == "human")
+        self._sync_only()
+
+    def _sync_only(self) -> None:
+        human = self.mode == "human"
+        self.only.setVisible(self.selected_count > 0 and human)
+        only = self.only_selected
+        # The "include" options are about the whole queue: a selection already says which jobs.
+        self.include.setEnabled(not only)
+        self.retry_skipped.setEnabled(not only)
+        if self.selected_count > 0 and not human:
+            note = "Automation runs the whole queue. Choose Human Check to generate only the selected jobs."
+        elif only:
+            note = "Selected jobs run even if they were skipped or need attention."
+        else:
+            note = ""
+        self.only_note.setText(note)
+        self.only_note.setVisible(bool(note))
+
+    @property
+    def only_selected(self) -> bool:
+        """Human Check with jobs ticked in the queue, and "only the selected" left on."""
+        return self.mode == "human" and self.selected_count > 0 and self.only.isChecked()
 
     @property
     def include_attention(self) -> bool:

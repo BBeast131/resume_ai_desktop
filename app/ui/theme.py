@@ -317,7 +317,10 @@ QSplitter::handle:horizontal {{ width: 1px; }}
 #StepLabel {{ color: {t.muted}; font-weight: 600; }}
 #StepLabel[state="active"] {{ color: {t.text}; }}
 #StepLine {{ background: {t.border}; max-height: 2px; min-height: 2px; }}
-#QueueTitle {{ font-weight: 700; font-size: 14px; padding: 12px 14px; border-bottom: 1px solid {t.border}; }}
+#QueueTitle {{ font-weight: 700; font-size: 14px; padding: 12px 14px; }}
+#QueueHeader {{ border-bottom: 1px solid {t.border}; }}
+#QueueHeader QPushButton {{ padding: 3px 8px; min-height: 0; }}
+#QueueSelection {{ color: {t.primary}; font-size: 12px; background: {t.primary_soft}; border-bottom: 1px solid {t.border}; }}
 #RunLog {{ background: {t.subtle}; border: 1px solid {t.border}; border-radius: {t.radius_small}px; font-family: {t.mono_family}; font-size: 11px; color: {t.text_secondary}; }}
 #AuthBackground {{ background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #EAF2FF, stop:0.5 #F5F8FF, stop:1 #DCE9FF); }}
 #AuthCard {{ background: {t.card}; border: 1px solid {t.border}; border-radius: 14px; }}

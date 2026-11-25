@@ -1,0 +1,324 @@
+{
+"note": "Lines of the web app's PDF for full.json (rendered by packages/resume-pdf with role 'Fallback Role'): [page, baseline, x, text].",
+"pages": 2,
+"lines": [
+[
+0,
+49.8,
+238.23,
+"Anthony Fox"
+],
+[
+0,
+80.16,
+248.82,
+"Lead AI Engineer"
+],
+[
+0,
+98.52,
+68.77,
+"Austin, TX  •  anthony.fox@example.com  •  (512) 555-0134  •  linkedin.com/in/anthonyfox  •  anthonyfox.dev"
+],
+[
+0,
+124.73,
+30.0,
+"SUMMARY"
+],
+[
+0,
+155.48,
+53.0,
+"•Lead AI engineer with 11 years of experience designing distributed systems, retrieval pipelines and production machine learning "
+],
+[
+0,
+167.9,
+63.0,
+"platforms used by millions of customers every day."
+],
+[
+0,
+183.82,
+53.0,
+"•Shipped large language model features end to end: data contracts, evaluation harnesses, latency budgets, rollout plans and the "
+],
+[
+0,
+196.24,
+63.0,
+"on-call runbooks that keep them healthy."
+],
+[
+0,
+212.16,
+53.0,
+"•Known for turning ambiguous product goals into measurable engineering plans, mentoring senior engineers, and partnering with "
+],
+[
+0,
+224.58,
+63.0,
+"legal and security on responsible AI reviews."
+],
+[
+0,
+260.35,
+30.0,
+"CORE SKILLS"
+],
+[
+0,
+283.6,
+30.0,
+"LanguagesPython, TypeScript, Go, SQL, Rust, Bash"
+],
+[
+0,
+306.72,
+30.0,
+"Machine LearningPyTorch, Transformers, LangChain, vLLM, Ray, MLflow, Weights & Biases, ONNX Runtime"
+],
+[
+0,
+329.84,
+30.0,
+"Cloud & InfrastructureAWS, GCP, Kubernetes, Terraform, Docker, Kafka, PostgreSQL, Redis, Snowflake"
+],
+[
+0,
+352.96,
+30.0,
+"PracticesSystem design, Evaluation-driven development, Incident response, Technical mentoring"
+],
+[
+0,
+384.73,
+30.0,
+"PROFESSIONAL EXPERIENCE"
+],
+[
+0,
+405.34,
+505.19,
+"06/2022 - Present"
+],
+[
+0,
+407.68,
+30.0,
+"Lead AI Engineer"
+],
+[
+0,
+420.88,
+30.0,
+"Salesforce  •  San Francisco, CA"
+],
+[
+0,
+434.53,
+30.0,
+"Project: Einstein Copilot retrieval platform"
+],
+[
+0,
+450.9,
+38.0,
+"•Led a team of nine engineers building the retrieval-augmented generation platform behind Einstein Copilot, serving 40 million requests "
+],
+[
+0,
+463.32,
+48.0,
+"per day at a p95 latency under 900 ms."
+],
+[
+0,
+479.24,
+38.0,
+"•Designed a hybrid vector and keyword search layer on PostgreSQL and OpenSearch that raised answer groundedness from 71% to "
+],
+[
+0,
+491.66,
+48.0,
+"93% on the internal evaluation suite."
+],
+[
+0,
+507.58,
+38.0,
+"•Built an offline evaluation harness with 12,000 labelled conversations, cutting the time to validate a prompt or model change from two "
+],
+[
+0,
+520.0,
+48.0,
+"weeks to four hours."
+],
+[
+0,
+535.92,
+38.0,
+"•Introduced per-tenant cost controls and caching that reduced inference spend by 38% while keeping quality metrics flat."
+],
+[
+0,
+551.84,
+38.0,
+"•Partnered with security and legal to ship PII redaction and audit logging required for regulated enterprise customers."
+],
+[
+0,
+576.32,
+505.7,
+"03/2018 - 05/2022"
+],
+[
+0,
+578.66,
+30.0,
+"Senior Machine Learning Engineer"
+],
+[
+0,
+591.86,
+30.0,
+"Stripe  •  Seattle, WA"
+],
+[
+0,
+607.46,
+38.0,
+"•Owned the real-time fraud scoring service processing 15,000 transactions per second with 99.99% availability across three regions."
+],
+[
+0,
+623.38,
+38.0,
+"•Migrated feature computation from nightly batch jobs to streaming Kafka pipelines, improving fraud recall by 11% at the same false "
+],
+[
+0,
+635.8,
+48.0,
+"positive rate."
+],
+[
+0,
+651.72,
+38.0,
+"•Created a shadow deployment framework that let teams compare candidate models on live traffic without customer impact."
+],
+[
+0,
+667.64,
+38.0,
+"•Mentored six engineers, two of whom were promoted to senior engineer within eighteen months."
+],
+[
+0,
+692.12,
+505.7,
+"07/2015 - 02/2018"
+],
+[
+0,
+694.46,
+30.0,
+"Software Engineer"
+],
+[
+0,
+707.66,
+30.0,
+"IBM  •  Austin, TX"
+],
+[
+0,
+723.26,
+38.0,
+"•Built REST and GraphQL services in Java and Go for the Watson Discovery document ingestion pipeline."
+],
+[
+0,
+739.18,
+38.0,
+"•Reduced document processing failures by 64% by adding schema validation, retries with backoff and dead-letter queues."
+],
+[
+1,
+41.6,
+38.0,
+"•Automated release pipelines with Jenkins and Terraform, taking deployment time from half a day to twenty minutes."
+],
+[
+1,
+77.37,
+30.0,
+"PROJECTS"
+],
+[
+1,
+100.32,
+30.0,
+"Open-source evaluation toolkit"
+],
+[
+1,
+113.52,
+30.0,
+"Python, pytest, DuckDB"
+],
+[
+1,
+125.62,
+30.0,
+"A small library for regression testing prompts and retrieval quality in continuous integration."
+],
+[
+1,
+141.54,
+38.0,
+"•Adopted by 40 teams internally and 1,200 GitHub stars externally."
+],
+[
+1,
+157.46,
+38.0,
+"•Supports pairwise model comparison with confidence intervals."
+],
+[
+1,
+193.23,
+30.0,
+"EDUCATION"
+],
+[
+1,
+216.18,
+45.0,
+"M.S., Computer Science"
+],
+[
+1,
+229.38,
+45.0,
+"The University of Texas at Austin  •  2013 — 2015  •  Austin, TX"
+],
+[
+1,
+255.88,
+45.0,
+"B.S., Computer Engineering"
+],
+[
+1,
+269.08,
+45.0,
+"Texas A&M University  •  2013  •  College Station, TX"
+]
+]
+}

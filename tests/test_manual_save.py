@@ -132,7 +132,7 @@ async def test_the_ai_check_doubting_the_page_opens_the_review_instead_of_saving
     await load_html(web_page, html("greenhouse_job.html"), GREENHOUSE)
     draft = await read_manual(web_page, api)
     assert draft.doubt == DOUBT_NOT_A_POSTING and not draft.ready
-    assert (draft.role, draft.company) == ("Platform Engineer", "Acme Corp")  # the corrected values
+    assert (draft.role, draft.company) == ("Platform Engineer", "Acme")  # corrected, then tidied ("Corp" goes)
 
 
 async def test_reading_still_works_when_the_ai_check_is_unavailable(web_page):
@@ -254,7 +254,53 @@ async def test_save_job_saves_the_current_page_and_then_shows_saved(search):
     assert toasts.history[-1][0] == "success" and toasts.history[-1][1].startswith("Saved: ")
     job = ctx.store.list_saved_jobs()[0]
     assert job.url == GREENHOUSE and job.role and job.company and job.jd_text
-    assert page.save_button.text() == "Saved" and not page.save_button.isEnabled()
+    # Saved: a tab I opened myself with nothing to go back to closes.
+    assert view not in page.browser.views()
+
+
+async def test_a_saved_job_tab_closes_and_its_opener_comes_back(search):
+    ctx, page, toasts = search
+    page.set_mode("manual")
+    listing = page.browser.add_tab(None)
+    await load_html(listing.page(), "<html><body>results</body></html>", "https://jobs.example.com/search")
+    job_tab = page.browser.add_tab(None, opener=listing)
+    await load_html(job_tab.page(), html("greenhouse_job.html"), GREENHOUSE)
+    result = await page._save(job_tab)
+    assert result is not None and result.saved
+    assert job_tab not in page.browser.views() and page.browser.current() is listing
+
+    # Opened again and saved again: "Already in Saved Jobs", and the tab goes too.
+    again = page.browser.add_tab(None, opener=listing)
+    await load_html(again.page(), html("greenhouse_job.html"), GREENHOUSE)
+    second = await page._save(again)
+    assert second is not None and second.code == "duplicate_saved" and again not in page.browser.views()
+
+
+async def test_a_job_opened_in_the_same_tab_goes_back_to_the_list_after_saving(search):
+    ctx, page, toasts = search
+    page.set_mode("manual")
+    view = page.browser.add_tab(None)
+    await load_html(view.page(), "<html><body>results</body></html>", "https://jobs.example.com/search")
+    await load_html(view.page(), html("greenhouse_job.html"), GREENHOUSE)
+    assert view.history().canGoBack()
+    result = await page._save(view)
+    assert result is not None and result.saved
+    assert view in page.browser.views()  # kept: it goes back to the results instead
+    for _ in range(40):
+        if view.url().toString().startswith("https://jobs.example.com/search"):
+            break
+        await asyncio.sleep(0.05)
+    assert view.url().toString().startswith("https://jobs.example.com/search")
+
+
+async def test_a_refused_page_keeps_its_tab(search):
+    ctx, page, toasts = search
+    page.set_mode("manual")
+    listing = page.browser.add_tab(None)
+    job_tab = page.browser.add_tab(None, opener=listing)
+    await load_html(job_tab.page(), html("linkedin_job.html"), "https://www.linkedin.com/jobs/view/123")
+    assert await page._save(job_tab) is None
+    assert job_tab in page.browser.views()
 
 
 async def test_a_refused_page_says_why_and_saves_nothing(search):
@@ -271,7 +317,7 @@ async def test_an_incomplete_page_opens_the_review_dialog_and_saves_the_edits(se
     page.set_mode("manual")
     opened: list[ManualSaveDialog] = []
     real_review = page.review
-    monkeypatch.setattr(page, "review", lambda draft: opened.append(real_review(draft)) or opened[-1])
+    monkeypatch.setattr(page, "review", lambda draft, view=None: opened.append(real_review(draft, view)) or opened[-1])
     view = page.browser.add_tab(None)
     await load_html(view.page(), html("form_only.html"), "https://jobs.example.com/apply/55")
     assert await page._save(view) is None
@@ -315,3 +361,35 @@ def test_manual_mode_starts_without_a_site_and_auto_opens_its_site(tmp_path: Pat
     page.set_mode("auto")
     assert len(page.browser.views()) == 1 and not page.selector.isHidden()
     page.browser.close_all()
+
+
+async def test_auto_mode_closes_a_job_tab_once_it_is_saved_or_skipped(search, monkeypatch):
+    from app.automation.capture import CaptureResult
+    from app.ui.pages import job_search as job_search_module
+
+    ctx, page, toasts = search
+    answers = [
+        CaptureResult("saved", "Saved: Engineer at Acme", "success", "job-1"),
+        CaptureResult("linkedin", "Skipped: LinkedIn job", "info"),
+        CaptureResult("needs_user_action", "Not saved: page needs sign-in", "warning"),
+    ]
+
+    async def fake_capture(_page, _opener_url, _store, _api):
+        return answers.pop(0)
+
+    monkeypatch.setattr(job_search_module, "capture_job", fake_capture)
+    listing = page.browser.add_tab(None)
+    await load_html(listing.page(), "<html><body>results</body></html>", "https://hiring.cafe/")
+    for n, stays in ((1, False), (2, False), (3, True)):
+        # A job link opened this tab: Auto mode reads it by itself.
+        view = page.browser.add_tab(None, opener=listing)
+        await load_html(view.page(), "<html><body>job</body></html>", f"https://careers.acme.test/jobs/{n}")
+        for _ in range(100):
+            if len(page.results) == n:
+                break
+            await asyncio.sleep(0.05)
+        assert len(page.results) == n
+        await asyncio.sleep(0.05)
+        assert (view in page.browser.views()) is stays, page.results[-1].code
+    # The list I opened myself is never closed.
+    assert listing in page.browser.views()

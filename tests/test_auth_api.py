@@ -10,7 +10,8 @@ import respx
 
 from app.config import AppConfig
 from app.services.auth import AuthError, AuthService, MemoryVault, load_last_user
-from app.sync.api_client import ApiError, OfflineError, WebApi, filename_from_disposition
+from app.sync.api_client import ApiError, OfflineError, WebApi
+from app.sync.supabase_rpc import SupabaseRpc
 
 SUPABASE = "https://project.supabase.co"
 WEB = "https://web.example"
@@ -179,14 +180,14 @@ async def test_an_expired_token_is_refreshed_once_and_the_request_repeated():
 @respx.mock
 async def test_errors_carry_the_servers_code_and_message():
     respx.post(f"{SUPABASE}/auth/v1/token").mock(return_value=httpx.Response(200, json=token()))
-    respx.post(f"{WEB}/api/desktop/sync").mock(
+    respx.post(f"{WEB}/api/desktop/extract-validate").mock(
         return_value=httpx.Response(
             429, json={"success": False, "error": {"code": "RATE_LIMITED", "message": "Too many requests."}}
         )
     )
     api = await signed_in_api()
     with pytest.raises(ApiError) as caught:
-        await api.sync_push({})
+        await api.extract_validate({})
     assert (caught.value.code, caught.value.status, caught.value.message) == ("RATE_LIMITED", 429, "Too many requests.")
 
 
@@ -209,28 +210,71 @@ async def test_a_web_app_without_the_desktop_api_says_so():
     assert "Deploy the latest version" in caught.value.message
 
 
+# ---------------------------------------------------------------------------
+# The direct sync's calls to Supabase
+# ---------------------------------------------------------------------------
+
+
+async def signed_in_rpc() -> SupabaseRpc:
+    auth = make_auth()
+    await auth.sign_in("a@example.com", "pw")
+    return SupabaseRpc(CONFIG, auth)
+
+
 @respx.mock
-async def test_render_returns_the_servers_filename():
+async def test_rpc_sends_the_public_key_and_the_users_token_only():
     respx.post(f"{SUPABASE}/auth/v1/token").mock(return_value=httpx.Response(200, json=token()))
-    respx.post(f"{WEB}/api/desktop/render").mock(
-        return_value=httpx.Response(
-            200,
-            content=b"%PDF-1.7 test",
-            headers={
-                "content-type": "application/pdf",
-                "content-disposition": 'attachment; filename="Anthony Fox_Staff Engineer_Acme.pdf"; '
-                "filename*=UTF-8''Anthony%20Fox_Staff%20Engineer_Acme.pdf",
-            },
-        )
+    route = respx.post(f"{SUPABASE}/rest/v1/rpc/desktop_sync_heads").mock(
+        return_value=httpx.Response(200, json={"own": 3, "shared": 9, "scope": "all"})
     )
-    api = await signed_in_api()
-    content, name = await api.render({"contact": {}}, "Acme", "Staff Engineer", "pdf")
-    assert content.startswith(b"%PDF") and name == "Anthony Fox_Staff Engineer_Acme.pdf"
+    rpc = await signed_in_rpc()
+    assert await rpc.call("desktop_sync_heads") == {"own": 3, "shared": 9, "scope": "all"}
+    headers = route.calls.last.request.headers
+    assert headers["apikey"] == "sb_publishable_test" and headers["authorization"] == "Bearer access-1"
+    with pytest.raises(ValueError):
+        await rpc.call("anything_else")  # only the desktop functions, never arbitrary ones
 
 
-def test_a_filename_header_can_never_choose_a_folder():
-    name = filename_from_disposition('attachment; filename="..\\..\\evil.pdf"', "Resume.pdf")
-    assert "/" not in name and "\\" not in name and not name.startswith(".")
-    name = filename_from_disposition("attachment; filename*=UTF-8''..%2F..%2Fevil.pdf", "Resume.pdf")
-    assert "/" not in name and "\\" not in name
-    assert filename_from_disposition(None, "Resume.pdf") == "Resume.pdf"
+@respx.mock
+async def test_rpc_refreshes_an_expired_token_once():
+    respx.post(f"{SUPABASE}/auth/v1/token").mock(
+        side_effect=[httpx.Response(200, json=token("old", "r1")), httpx.Response(200, json=token("new", "r2"))]
+    )
+    route = respx.post(f"{SUPABASE}/rest/v1/rpc/desktop_me").mock(
+        side_effect=[
+            httpx.Response(401, json={"code": "PGRST301", "message": "JWT expired"}),
+            httpx.Response(200, json={"role": "admin"}),
+        ]
+    )
+    rpc = await signed_in_rpc()
+    assert (await rpc.call("desktop_me"))["role"] == "admin"
+    assert [call.request.headers["authorization"] for call in route.calls] == ["Bearer old", "Bearer new"]
+
+
+@pytest.mark.parametrize(
+    ("status", "body", "code"),
+    [
+        (400, {"code": "P0001", "hint": "rate_limited", "message": "Too many sync requests."}, "RATE_LIMITED"),
+        (404, {"code": "PGRST202", "message": "Could not find the function"}, "NOT_FOUND"),
+        (403, {"code": "42501", "message": "permission denied"}, "UNAUTHENTICATED"),
+        (402, {}, "PAYMENT"),
+        (503, {}, "SERVER"),
+    ],
+)
+@respx.mock
+async def test_rpc_errors_say_what_happened(status, body, code):
+    respx.post(f"{SUPABASE}/auth/v1/token").mock(return_value=httpx.Response(200, json=token()))
+    respx.post(f"{SUPABASE}/rest/v1/rpc/desktop_sync_exchange").mock(return_value=httpx.Response(status, json=body))
+    rpc = await signed_in_rpc()
+    with pytest.raises(ApiError) as caught:
+        await rpc.call("desktop_sync_exchange", p_push={})
+    assert caught.value.code == code
+
+
+@respx.mock
+async def test_rpc_unreachable_is_offline():
+    respx.post(f"{SUPABASE}/auth/v1/token").mock(return_value=httpx.Response(200, json=token()))
+    respx.post(f"{SUPABASE}/rest/v1/rpc/desktop_sync_heads").mock(side_effect=httpx.ConnectError("down"))
+    rpc = await signed_in_rpc()
+    with pytest.raises(OfflineError):
+        await rpc.call("desktop_sync_heads")

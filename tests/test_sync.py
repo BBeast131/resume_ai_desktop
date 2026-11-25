@@ -130,17 +130,17 @@ async def test_a_row_edited_during_the_push_stays_dirty(tmp_path):
     resume = add_resume(store, 1)
     engine = engine_for(store, server)
 
-    original = server.sync_push
+    original = server.call
 
-    async def edit_while_sending(body):
-        result = await original(body)
-        if body["generatedResumes"]:
+    async def edit_while_sending(function, **args):
+        result = await original(function, **args)
+        if function == "desktop_sync_exchange" and args["p_push"]["generatedResumes"]:
             store.set_status(resume.id, "applied", now=utc(2026, 10, 3))
         return result
 
-    server.sync_push = edit_while_sending  # type: ignore[method-assign]
+    server.call = edit_while_sending  # type: ignore[method-assign]
     await engine.sync()
-    server.sync_push = original  # type: ignore[method-assign]
+    server.call = original  # type: ignore[method-assign]
 
     assert store.get_resume(resume.id).dirty is True
     await engine.sync()
@@ -221,9 +221,11 @@ async def test_a_new_pc_gets_its_history_back(tmp_path):
     await engine_for(second, server).sync()
     assert sorted(r.company for r in second.list_resumes()) == ["Acme 1", "Acme 2"]
     assert second.pending_count() == 0
-    assert server.pull_calls[-1]["slim"] is False  # the first pull asks for full records
+    # The pull is slim; the records this PC lacks were fetched in full, in one request.
+    assert second.sync_state().own_cursor > 0 and server.calls.count("desktop_fetch_resumes") == 1
+    assert all(r.jd_text and r.resume_json for r in second.list_resumes())
 
-    # Later, a record made on the first PC still arrives, although pulls are now status-only.
+    # Later, a record made on the first PC still arrives.
     add_resume(first, 3)
     await engine_for(first, server).sync()
     await engine_for(second, server).sync()

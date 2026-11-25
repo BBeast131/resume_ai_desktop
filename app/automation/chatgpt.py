@@ -38,12 +38,34 @@ POLL_SECONDS = 1.2
 STABLE_SECONDS = 1.8
 #: One complete JSON object unchanged this long: done, whatever the buttons say.
 COMPLETE_JSON_QUIET_SECONDS = 3.0
+#: A reply shorter than this that is not JSON is only taken once it has been still for
+#: SHORT_REPLY_QUIET_SECONDS: it is far more likely a reply that stopped being drawn (the
+#: window minimized or on another desktop) than a finished resume.
+SHORT_REPLY_CHARS = 200
+SHORT_REPLY_QUIET_SECONDS = 20.0
+_LABEL = re.compile(r"^\s*(?:ChatGPT|You) said:?\s*", re.IGNORECASE)
+
+
+def strip_label(text: str) -> str:
+    """The reply without ChatGPT's screen-reader heading ("ChatGPT said:")."""
+    return _LABEL.sub("", text, count=1)
+
+
 #: A "log in" control must stay on screen this long before the run is paused (it can flash while the app loads).
 LOGIN_GRACE_SECONDS = 1.0
 #: Cloudflare's automatic check clears itself within a few seconds; only a lasting one needs a person.
 CHALLENGE_GRACE_SECONDS = 6.0
+#: The prompt was sent but no reply has started this long after: ChatGPT is stuck.
+NO_REPLY_SECONDS = 120.0
+#: ChatGPT's "something went wrong" notice must stay this long before the reply counts as failed.
+REPLY_ERROR_GRACE_SECONDS = 2.0
+#: Waiting for a person: how often the page is checked, and how long it must stay usable.
+CLEAR_POLL_SECONDS = 2.0
+CLEAR_SETTLE_SECONDS = 3.0
 #: The bridge splits the prompt into chunks of at most this many characters.
 PASTE_CHUNK_LIMIT = 8000
+#: The pause after each pasted slice, in ms (Settings > "Pause after each prompt slice").
+PASTE_PAUSE_MS = 20
 
 _BLOCKED_MESSAGES = {
     "login": "ChatGPT is asking you to log in. Log in on the ChatGPT tab, then continue.",
@@ -70,6 +92,19 @@ class ChatGPTBlocked(ChatGPTError):  # noqa: N818 - the name the rest of the app
 
 class ReplyTimeout(ChatGPTError):  # noqa: N818 - the name the rest of the app uses
     """ChatGPT did not finish answering in time."""
+
+
+class ReplyStalled(ChatGPTError):  # noqa: N818 - the name the rest of the app uses
+    """The prompt went in but no reply came: `reason` is 'no_reply' (nothing started in time)
+    or 'error' (ChatGPT showed its own "something went wrong" notice)."""
+
+    def __init__(self, reason: str, message: str) -> None:
+        super().__init__(message)
+        self.reason = reason
+
+
+class UsageLimit(ChatGPTError):  # noqa: N818 - the name the rest of the app uses
+    """ChatGPT says the usage limit is reached: a new chat will not help."""
 
 
 class Cancelled(ChatGPTError):  # noqa: N818 - the name the rest of the app uses
@@ -254,14 +289,16 @@ async def _submit_once(
     on_progress: ProgressFn | None,
     cancel: asyncio.Event | None,
     last: list[str],
+    pause_ms: int = 20,
 ) -> dict[str, Any]:
     """Run the page-side submit once, relaying its progress and the Stop request."""
+    pause_ms = max(0, min(2000, int(pause_ms)))
     chunks = len(prompt) // PASTE_CHUNK_LIMIT + 1
     # Worst case inside the page: 15 s for the composer, four tries per chunk, 25 s to send.
-    timeout = 75.0 + 1.6 * chunks
+    timeout = 75.0 + chunks * (1.6 + 4 * pause_ms / 1000.0)
     expression = (
         "(window.__raiBridgeCancel = false, window.__raiBridgeProgress = null, "
-        f"{BRIDGE_MARKER}.submitPrompt({js_string(prompt)}))"
+        f"{BRIDGE_MARKER}.submitPrompt({js_string(prompt)}, {{ pauseMs: {pause_ms} }}))"
     )
     task = asyncio.ensure_future(call_async_js(page, expression, timeout=timeout, poll=0.1))
     stop_sent = False
@@ -380,7 +417,38 @@ async def read_latest_reply(page: QWebEnginePage) -> str:
     if not isinstance(state, dict) or state.get("status") != "ok":
         return ""
     text = state.get("text")
-    return text.strip() if isinstance(text, str) else ""
+    return strip_label(text).strip() if isinstance(text, str) else ""
+
+
+async def wait_until_clear(page: QWebEnginePage, cancel: asyncio.Event | None = None) -> None:
+    """Wait, with no time limit, until a person has finished a sign-in or a human check:
+    the message box is back and nothing blocks it for CLEAR_SETTLE_SECONDS.
+
+    Raises Cancelled when Stop is pressed. Never touches the page.
+    """
+    loop = asyncio.get_running_loop()
+    clear_since: float | None = None
+    while True:
+        _check_cancel(cancel)
+        state: Any = None
+        try:
+            await ensure_bridge(page)
+            state = await run_js_json(
+                page,
+                f"({{ ready: {BRIDGE_MARKER}.composerReady(), blocked: {BRIDGE_MARKER}.detectBlocked() }})",
+                timeout=5.0,
+            )
+        except JsError:
+            state = None  # loading, or between two documents
+        now = loop.time()
+        if isinstance(state, dict) and state.get("ready") is True and not state.get("blocked"):
+            if clear_since is None:
+                clear_since = now
+            if now - clear_since >= CLEAR_SETTLE_SECONDS:
+                return
+        else:
+            clear_since = None
+        await _pause(CLEAR_POLL_SECONDS, cancel)
 
 
 async def submit_prompt(
@@ -388,8 +456,11 @@ async def submit_prompt(
     prompt: str,
     on_progress: ProgressFn | None = None,
     cancel: asyncio.Event | None = None,
+    pause_ms: int = PASTE_PAUSE_MS,
 ) -> int:
     """Paste `prompt` into the composer in chunks and send it.
+
+    `pause_ms` is the pause after each pasted chunk (each is checked before the next).
 
     Returns the reply-count baseline taken just before sending: pass it to
     `wait_for_reply`, which then accepts text only from a reply beyond it. In
@@ -410,7 +481,8 @@ async def submit_prompt(
     baseline = await count_replies(page)
 
     last: list[str] = []
-    result = await _submit_once(page, prompt, on_progress, cancel, last)
+    paste_started = asyncio.get_running_loop().time()
+    result = await _submit_once(page, prompt, on_progress, cancel, last, pause_ms)
 
     if result.get("status") == "composer-not-found" and not (cancel is not None and cancel.is_set()):
         # The reference retries once: the app can still be mounting its composer.
@@ -419,11 +491,17 @@ async def submit_prompt(
         log.info("ChatGPT submit: composer not found, retrying once")
         await _pause(1.2, cancel)
         await ensure_bridge(page)
-        result = await _submit_once(page, prompt, on_progress, cancel, last)
+        result = await _submit_once(page, prompt, on_progress, cancel, last, pause_ms)
 
     status = str(result.get("status"))
     # The diagnostic holds step names, lengths and counts; never prompt text.
-    log.info("ChatGPT submit: status=%s chars=%d detail=%s", status, len(prompt), result.get("diagnostic") or "-")
+    log.info(
+        "ChatGPT submit: status=%s chars=%d ms=%d detail=%s",
+        status,
+        len(prompt),
+        int((asyncio.get_running_loop().time() - paste_started) * 1000),
+        result.get("diagnostic") or "-",
+    )
 
     if status == "cancelled" or (cancel is not None and cancel.is_set()):
         raise Cancelled()
@@ -442,6 +520,7 @@ async def wait_for_reply(
     timeout: float,
     on_progress: ProgressFn | None = None,
     cancel: asyncio.Event | None = None,
+    no_reply_seconds: float | None = None,
 ) -> str:
     """Wait for the reply beyond `baseline` to finish, and return its text.
 
@@ -449,12 +528,18 @@ async def wait_for_reply(
     or when the text is one complete JSON object unchanged for 3 s.
 
     Raises ReplyTimeout after `timeout` seconds, Cancelled when Stop is
-    pressed, and ChatGPTBlocked when the page turns into a log-in or challenge
-    page while waiting.
+    pressed, ChatGPTBlocked when the page turns into a log-in or challenge
+    page while waiting, ReplyStalled when no reply has started within
+    `no_reply_seconds` (NO_REPLY_SECONDS when None) or ChatGPT shows its "something went wrong" notice, and
+    UsageLimit when ChatGPT says the usage limit is reached.
     """
     loop = asyncio.get_running_loop()
-    deadline = loop.time() + timeout
+    no_reply = NO_REPLY_SECONDS if no_reply_seconds is None else float(no_reply_seconds)
+    started_at = loop.time()
+    deadline = started_at + timeout
     watch = _BlockWatch()
+    error_since: float | None = None
+    replied = False
     last: list[str] = []
 
     last_text = ""
@@ -462,7 +547,10 @@ async def wait_for_reply(
     last_length = 0
     stable_since: float | None = None
 
-    expression = f"({{ poll: {BRIDGE_MARKER}.readBeyond({int(baseline)}), blocked: {BRIDGE_MARKER}.detectBlocked() }})"
+    expression = (
+        f"({{ poll: {BRIDGE_MARKER}.readBeyond({int(baseline)}), blocked: {BRIDGE_MARKER}.detectBlocked(), "
+        f"error: {BRIDGE_MARKER}.detectReplyError() }})"
+    )
 
     while True:
         _check_cancel(cancel)
@@ -487,14 +575,30 @@ async def wait_for_reply(
         if reason:
             raise ChatGPTBlocked(reason)
 
+        problem = state.get("error")
+        if problem == "limit":
+            log.info("ChatGPT reply: usage limit notice")
+            raise UsageLimit("ChatGPT says the usage limit is reached.")
+        if problem == "error":
+            error_since = error_since if error_since is not None else now
+            if now - error_since >= REPLY_ERROR_GRACE_SECONDS:
+                log.info("ChatGPT reply: error notice")
+                raise ReplyStalled("error", "ChatGPT showed an error instead of a reply")
+        else:
+            error_since = None
+
         poll = state.get("poll")
         if not isinstance(poll, dict) or poll.get("status") != "ok":
             continue
 
         text = poll.get("text")
-        if not isinstance(text, str):
-            text = ""
+        text = strip_label(text) if isinstance(text, str) else ""
         blocks = poll.get("blocks")
+        # A new reply block counts as started even before it has text (ChatGPT "thinking").
+        replied = replied or bool(text) or (isinstance(blocks, int) and blocks > baseline)
+        if not replied and now - started_at >= no_reply:
+            log.info("ChatGPT reply: none started after %d s", int(now - started_at))
+            raise ReplyStalled("no_reply", f"ChatGPT did not start answering within {int(no_reply)} seconds")
         _emit(
             on_progress,
             waiting_text(blocks if isinstance(blocks, int) else 0, len(text), bool(poll.get("stopVisible"))),
@@ -507,7 +611,7 @@ async def wait_for_reply(
             last_text = text
             unchanged_since = now
         elif text and now - unchanged_since >= COMPLETE_JSON_QUIET_SECONDS and looks_like_complete_json(text):
-            log.info("ChatGPT reply: complete JSON, %d chars", len(text))
+            log.info("ChatGPT reply: complete JSON, %d chars, %d s", len(text), int(now - started_at))
             return text
 
         if poll.get("streaming"):
@@ -520,8 +624,9 @@ async def wait_for_reply(
         if text and len(text) == last_length:
             if stable_since is None:
                 stable_since = now
-            if now - stable_since >= STABLE_SECONDS:
-                log.info("ChatGPT reply: stable, %d chars", len(text))
+            quiet = STABLE_SECONDS if len(text) >= SHORT_REPLY_CHARS else SHORT_REPLY_QUIET_SECONDS
+            if now - stable_since >= quiet:
+                log.info("ChatGPT reply: stable, %d chars, %d s", len(text), int(now - started_at))
                 return text
         else:
             stable_since = None

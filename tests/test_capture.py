@@ -92,7 +92,7 @@ async def test_the_ai_check_can_overrule_and_corrects_role_and_company(web_page,
         "companyCorrected": True,
     }
     result = await capture_job(web_page, HIRING_CAFE, store, api)
-    assert result.toast == "Saved: Platform Engineer at Acme Corp"
+    assert result.toast == "Saved: Platform Engineer at Acme"  # "Corp" is tidied away
 
     other = make_store(tmp_path / "second")
     api.check_reply = {**api.check_reply, "hasJobDescription": False}

@@ -12,6 +12,7 @@ from typing import Any
 
 from PySide6.QtWebEngineCore import QWebEngineProfile
 
+from app.automation.resume_payload import OUTPUT_SCHEMA, parse_resume_payload
 from app.config import AppConfig, user_data_dir
 from app.data.store import Store
 from app.services.auth import AuthService, UserProfile
@@ -70,9 +71,11 @@ class AppContext:
     user: UserProfile
     web_profile: QWebEngineProfile | None = None
     limits: dict[str, int] = field(default_factory=lambda: dict(DEFAULT_LIMITS))
-    #: The text every generation prompt must end with; from the web app, cached locally.
-    output_schema: str = ""
+    #: The text every generation prompt must end with (built in; the web app's copy, cached, wins).
+    output_schema: str = OUTPUT_SCHEMA
     groq_available: bool | None = None
+    #: Checks ChatGPT's reply against the resume format, on this PC: {ok, resume, repaired, issues}.
+    check_resume: Callable[[str], dict[str, Any]] = field(default=lambda raw: parse_resume_payload(raw).as_dict())
     online: bool = False
     #: Called with "jobs", "resumes" or "status" after the local data changed.
     listeners: list[Callable[[str], None]] = field(default_factory=list)

@@ -36,6 +36,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
 
+from app.automation.names import company_from_url, tidy_company, tidy_role
 from app.services.dedupe import company_key, role_key
 
 Field = Literal["role", "company"]
@@ -48,6 +49,8 @@ TRUST: dict[str, float] = {
     "listing": 0.70,
     "adapter": 0.65,
     "dom": 0.45,
+    # The company named by the job link itself (an ATS board name, a careers site); company only.
+    "url": 0.3,
 }
 #: Trust of an ATS company that is only the board's slug ("acme-corp" -> "Acme Corp").
 SLUG_COMPANY_TRUST = 0.35
@@ -64,7 +67,8 @@ _PLATFORM_NAMES = frozenset(
         "recruitee", "icims", "jobvite", "taleo", "bamboohr", "breezy", "jazzhr", "jobright", "jobright ai",
         "hiring cafe", "hiringcafe", "linkedin", "indeed", "glassdoor", "ziprecruiter", "monster", "dice",
         "careers", "career", "jobs", "job board", "job", "home", "apply", "builtin", "built in", "wellfound",
-        "simplify", "otta", "untitled",
+        "simplify", "otta", "untitled", "remote", "hybrid", "onsite", "on site", "confidential", "stealth",
+        "n a", "na", "none", "unknown", "company",
     )
 )  # fmt: skip
 _BAD_ROLES = frozenset(
@@ -176,7 +180,9 @@ def _decide(items: list[tuple[str, float, str]], same: object, total_floor: floa
     weights = [sum(weight for _, weight, _ in group) for group in groups]
     best_index = max(range(len(groups)), key=lambda index: weights[index])
     best = groups[best_index]
-    value, _, source = max(best, key=lambda item: item[1])
+    # The name as written by the page beats the one made from a link ("Acme Robotics" over
+    # "Acmerobotics"), even when the link counts for more.
+    value, _, source = max(best, key=lambda item: (item[2] != "url", item[1]))
     total = sum(weights)
     agreement = weights[best_index] / total if total else 0.0
     confidence = min(1.0, weights[best_index] / total_floor) * (agreement**0.5)
@@ -222,6 +228,10 @@ def fuse(evidence: list[Evidence]) -> FusedJob:
         if item.company and valid_company(item.company)
     ]
     result.company = _decide(companies, same_company)
+    if result.company.value:
+        tidy = tidy_company(result.company.value)
+        if tidy and valid_company(tidy):
+            result.company = Decision(tidy, result.company.source, result.company.confidence)
 
     roles = [
         (item.role, item.trust, item.source)
@@ -229,6 +239,10 @@ def fuse(evidence: list[Evidence]) -> FusedJob:
         if item.role and valid_role(item.role, result.company.value)
     ]
     result.role = _decide(roles, same_role)
+    if result.role.value:
+        tidy = tidy_role(result.role.value, result.company.value)
+        if tidy and valid_role(tidy, result.company.value):
+            result.role = Decision(tidy, result.role.source, result.role.confidence)
 
     texts = [item for item in usable if len(item.description.strip()) >= MIN_JD_CHARS]
     if texts:
@@ -283,6 +297,9 @@ def page_evidence(page: PageReading, *, boost: float = 0.0) -> list[Evidence]:
             boost=boost,
         )
     ]
+    from_link = url_evidence(page.url, boost=boost)
+    if from_link is not None:
+        out.append(from_link)
     for candidate in page.candidates:
         out.append(
             Evidence(
@@ -295,6 +312,18 @@ def page_evidence(page: PageReading, *, boost: float = 0.0) -> list[Evidence]:
             )
         )
     return out
+
+
+def url_evidence(url: str, *, boost: float = 0.0) -> Evidence | None:
+    """The company the job link names (boards.greenhouse.io/acme -> Acme), when it names one.
+
+    Counts for less than any reading of the page, but it is there when a page cannot be
+    read at all, and it helps the right name win against a wrong one ("Remote", a recruiter).
+    """
+    found = company_from_url(url)
+    if found is None:
+        return None
+    return Evidence("url", company=found.name, company_trust=found.trust, origin=found.origin)
 
 
 def ats_evidence(posting: Any) -> Evidence:

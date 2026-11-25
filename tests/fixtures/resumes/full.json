@@ -1,0 +1,139 @@
+{
+  "contact": {
+    "fullName": "Anthony Fox",
+    "headline": "Lead AI Engineer",
+    "email": "anthony.fox@example.com",
+    "phone": "(512) 555-0134",
+    "location": "Austin, TX",
+    "linkedin": "linkedin.com/in/anthonyfox",
+    "website": "anthonyfox.dev"
+  },
+  "summary": [
+    "Lead AI engineer with 11 years of experience designing distributed systems, retrieval pipelines and production machine learning platforms used by millions of customers every day.",
+    "Shipped large language model features end to end: data contracts, evaluation harnesses, latency budgets, rollout plans and the on-call runbooks that keep them healthy.",
+    "Known for turning ambiguous product goals into measurable engineering plans, mentoring senior engineers, and partnering with legal and security on responsible AI reviews."
+  ],
+  "skills": [
+    {
+      "category": "Languages",
+      "items": [
+        "Python",
+        "TypeScript",
+        "Go",
+        "SQL",
+        "Rust",
+        "Bash"
+      ]
+    },
+    {
+      "category": "Machine Learning",
+      "items": [
+        "PyTorch",
+        "Transformers",
+        "LangChain",
+        "vLLM",
+        "Ray",
+        "MLflow",
+        "Weights & Biases",
+        "ONNX Runtime"
+      ]
+    },
+    {
+      "category": "Cloud & Infrastructure",
+      "items": [
+        "AWS",
+        "GCP",
+        "Kubernetes",
+        "Terraform",
+        "Docker",
+        "Kafka",
+        "PostgreSQL",
+        "Redis",
+        "Snowflake"
+      ]
+    },
+    {
+      "category": "Practices",
+      "items": [
+        "System design",
+        "Evaluation-driven development",
+        "Incident response",
+        "Technical mentoring"
+      ]
+    }
+  ],
+  "experience": [
+    {
+      "company": "Salesforce",
+      "location": "San Francisco, CA",
+      "role": "Lead AI Engineer",
+      "startDate": "06/2022",
+      "endDate": "Present",
+      "project": "Einstein Copilot retrieval platform",
+      "bullets": [
+        "Led a team of nine engineers building the retrieval-augmented generation platform behind Einstein Copilot, serving 40 million requests per day at a p95 latency under 900 ms.",
+        "Designed a hybrid vector and keyword search layer on PostgreSQL and OpenSearch that raised answer groundedness from 71% to 93% on the internal evaluation suite.",
+        "Built an offline evaluation harness with 12,000 labelled conversations, cutting the time to validate a prompt or model change from two weeks to four hours.",
+        "Introduced per-tenant cost controls and caching that reduced inference spend by 38% while keeping quality metrics flat.",
+        "Partnered with security and legal to ship PII redaction and audit logging required for regulated enterprise customers."
+      ]
+    },
+    {
+      "company": "Stripe",
+      "location": "Seattle, WA",
+      "role": "Senior Machine Learning Engineer",
+      "startDate": "03/2018",
+      "endDate": "05/2022",
+      "bullets": [
+        "Owned the real-time fraud scoring service processing 15,000 transactions per second with 99.99% availability across three regions.",
+        "Migrated feature computation from nightly batch jobs to streaming Kafka pipelines, improving fraud recall by 11% at the same false positive rate.",
+        "Created a shadow deployment framework that let teams compare candidate models on live traffic without customer impact.",
+        "Mentored six engineers, two of whom were promoted to senior engineer within eighteen months."
+      ]
+    },
+    {
+      "company": "IBM",
+      "location": "Austin, TX",
+      "role": "Software Engineer",
+      "startDate": "07/2015",
+      "endDate": "02/2018",
+      "bullets": [
+        "Built REST and GraphQL services in Java and Go for the Watson Discovery document ingestion pipeline.",
+        "Reduced document processing failures by 64% by adding schema validation, retries with backoff and dead-letter queues.",
+        "Automated release pipelines with Jenkins and Terraform, taking deployment time from half a day to twenty minutes."
+      ]
+    }
+  ],
+  "projects": [
+    {
+      "name": "Open-source evaluation toolkit",
+      "description": "A small library for regression testing prompts and retrieval quality in continuous integration.",
+      "technologies": [
+        "Python",
+        "pytest",
+        "DuckDB"
+      ],
+      "bullets": [
+        "Adopted by 40 teams internally and 1,200 GitHub stars externally.",
+        "Supports pairwise model comparison with confidence intervals."
+      ]
+    }
+  ],
+  "education": [
+    {
+      "institution": "The University of Texas at Austin",
+      "degree": "M.S.",
+      "field": "Computer Science",
+      "location": "Austin, TX",
+      "startDate": "2013",
+      "endDate": "2015"
+    },
+    {
+      "institution": "Texas A&M University",
+      "degree": "B.S.",
+      "field": "Computer Engineering",
+      "location": "College Station, TX",
+      "endDate": "2013"
+    }
+  ]
+}

@@ -29,9 +29,9 @@
   if (SKIP_PAGE.test(host)) return;
 
   var SKIP_URL = /google-analytics|googletagmanager|doubleclick|segment\.(io|com)|sentry|datadoghq|hotjar|amplitude|mixpanel|intercom|fullstory|clarity\.ms|launchdarkly|optimizely|newrelic|bugsnag|facebook\.com\/tr/i;
-  var MAX_ENTRIES = 25;
+  var MAX_ENTRIES = 10;
   var MAX_ENTRY_CHARS = 1500000;
-  var MAX_TOTAL_CHARS = 8000000;
+  var MAX_TOTAL_CHARS = 3000000;
 
   var store = { version: 1, entries: [], total: 0 };
   try {

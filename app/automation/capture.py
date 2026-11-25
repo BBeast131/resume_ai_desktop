@@ -28,6 +28,7 @@ from app.automation.job_rules import (
     site_of,
     url_key,
 )
+from app.automation.names import final_names
 from app.data.store import Store
 from app.services.jobcheck import check_job
 from app.sync.api_client import WebApi
@@ -75,8 +76,7 @@ async def capture_job(page: QWebEnginePage, opener_url: str, store: Store, api: 
         # The model overrules the heuristics: this is a form, a list or an error page.
         return CaptureResult("form_only_no_jd", TOAST_NO_JD, "info")
 
-    role = check.role or extraction.role
-    company = check.company or extraction.company
+    role, company = final_names(check.role or extraction.role, check.company or extraction.company, extraction.url)
     source = own_site if own_site in ("jobright", "hiring_cafe") else opener_site
     if source not in ("jobright", "hiring_cafe"):
         source = "other"

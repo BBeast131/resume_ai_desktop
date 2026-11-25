@@ -20,7 +20,9 @@ from app.automation.chatgpt import (
     Cancelled,
     ChatGPTBlocked,
     ChatGPTError,
+    ReplyStalled,
     ReplyTimeout,
+    UsageLimit,
     contains_json_object,
     conversation_url,
     count_replies,
@@ -31,6 +33,7 @@ from app.automation.chatgpt import (
     submit_prompt,
     wait_for_composer,
     wait_for_reply,
+    wait_until_clear,
     waiting_text,
 )
 from app.browser.jsbridge import js_string, run_js, run_js_json
@@ -400,6 +403,26 @@ async def test_long_prompt_is_pasted_in_chunks_sent_with_enter_and_answered(web_
     assert "retrieval pipelines" not in caplog.text
 
 
+async def test_the_slice_pause_is_passed_to_the_page_and_a_long_prompt_still_arrives_whole(web_page):
+    assert await load_fixture(web_page, "chatgpt/composer.html")
+    await wait_for_composer(web_page, timeout=10)
+    await run_js(
+        web_page,
+        "window.__pauses = []; const real = window.__RAI_BRIDGE__.submitPrompt; "
+        "window.__RAI_BRIDGE__.submitPrompt = (p, o) => { window.__pauses.push(o && o.pauseMs); return real(p, o); }; true",
+    )
+    prompt = long_prompt(30_000)
+    loop = asyncio.get_running_loop()
+    started = loop.time()
+    await submit_prompt(web_page, prompt, pause_ms=0)
+    took = loop.time() - started
+    after = await state(web_page)
+    assert await run_js_json(web_page, "window.__pauses") == [0]
+    assert after["sentLengths"] == [len(prompt)] and after["largestPaste"] <= 8000
+    assert await run_js_json(web_page, f"window.__sentEquals(0, {js_string(prompt)})") is True
+    assert took < 5.0, f"four slices with no pause took {took:.1f} s"
+
+
 async def test_an_existing_draft_is_cleared_before_pasting(web_page):
     assert await load_fixture(web_page, "chatgpt/composer.html")
     await run_js(web_page, "window.__setDraft('an old half-written draft'); true")
@@ -642,3 +665,140 @@ async def test_conversation_url_is_the_normalised_tab_url(web_page):
     assert conversation_url(web_page) is None
     await load_html(web_page, "<p>x</p>", base_url=f"https://www.chatgpt.com/c/{chat_id}?model=gpt-5#end")
     assert conversation_url(web_page) == f"https://chatgpt.com/c/{chat_id}"
+
+
+# ---------------------------------------------------------------------------
+# A reply that is not drawn yet (window minimized / on another desktop)
+# ---------------------------------------------------------------------------
+
+HEADING_ONLY = """<!doctype html><html><body><main>
+  <div data-content-search-unit-key="t:0:user"><h4>You said:</h4><div>{"prompt": true}</div></div>
+  <div data-content-search-unit-key="t:2:assistant"><h4 data-conversation-role="assistant">ChatGPT said:</h4><div></div></div>
+</main></body></html>"""
+
+
+async def test_the_chatgpt_said_label_alone_is_not_a_reply(web_page):
+    await load_html(web_page, HEADING_ONLY, "https://chatgpt.com/c/abc")
+    assert await chatgpt.count_replies(web_page) == 0
+    assert await chatgpt.read_latest_reply(web_page) == ""
+
+
+def test_the_label_is_stripped_from_a_reply():
+    assert chatgpt.strip_label('ChatGPT said:\n{"a": 1}') == '{"a": 1}'
+    assert chatgpt.strip_label('{"a": "ChatGPT said: hi"}') == '{"a": "ChatGPT said: hi"}'
+
+
+async def test_a_short_plain_reply_is_only_taken_after_a_long_quiet(web_page, monkeypatch):
+    monkeypatch.setattr(chatgpt, "POLL_SECONDS", 0.1)
+    monkeypatch.setattr(chatgpt, "STABLE_SECONDS", 0.3)
+    monkeypatch.setattr(chatgpt, "SHORT_REPLY_QUIET_SECONDS", 1.5)
+    html = """<!doctype html><html><body><main>
+      <div data-message-author-role="assistant"><div data-markdown-text-style="assistant-message"><p>Working on it</p></div></div>
+    </main></body></html>"""
+    await load_html(web_page, html, "https://chatgpt.com/c/abc")
+    loop = asyncio.get_running_loop()
+    started = loop.time()
+    text = await chatgpt.wait_for_reply(web_page, 0, 10)
+    assert text == "Working on it" and loop.time() - started >= 1.5
+
+
+# ---------------------------------------------------------------------------
+# A human check over the chat, and replies that never come
+# ---------------------------------------------------------------------------
+
+
+async def test_a_check_shown_over_the_chat_blocks_even_with_the_message_box_there(web_page, monkeypatch):
+    monkeypatch.setattr(chatgpt, "CHALLENGE_GRACE_SECONDS", 0.8)
+    assert await load_fixture(web_page, "chatgpt/composer.html")
+    await run_js(web_page, "window.__showCheck(); true")
+    assert await detect_blocked(web_page) == "challenge"
+    with pytest.raises(ChatGPTBlocked) as caught:
+        await wait_for_composer(web_page, timeout=10)
+    assert caught.value.reason == "challenge"
+
+
+async def test_an_invisible_check_widget_does_not_count(web_page):
+    # ChatGPT keeps an invisible Turnstile widget on normal pages; only a visible box is a check.
+    assert await load_fixture(web_page, "chatgpt/composer.html")
+    await run_js(
+        web_page,
+        "const box = document.createElement('div'); box.className = 'cf-turnstile';"
+        " box.style.cssText = 'width:0;height:0'; document.body.appendChild(box); true",
+    )
+    assert await detect_blocked(web_page) is None
+
+
+async def test_wait_until_clear_returns_once_the_check_is_gone(web_page, monkeypatch):
+    monkeypatch.setattr(chatgpt, "CLEAR_POLL_SECONDS", 0.2)
+    monkeypatch.setattr(chatgpt, "CLEAR_SETTLE_SECONDS", 0.6)
+    assert await load_fixture(web_page, "chatgpt/composer.html")
+    await run_js(web_page, "window.__showCheck(); true")
+    waiting = asyncio.ensure_future(wait_until_clear(web_page))
+    await asyncio.sleep(1.5)
+    assert not waiting.done(), "no time limit while the check is up"
+    await run_js(web_page, "window.__clearCheck(); true")
+    await asyncio.wait_for(waiting, 10)
+
+
+async def test_wait_until_clear_stops_on_cancel(web_page, monkeypatch):
+    monkeypatch.setattr(chatgpt, "CLEAR_POLL_SECONDS", 0.2)
+    assert await load_fixture(web_page, "chatgpt/logged_out.html")
+    cancel = asyncio.Event()
+    waiting = asyncio.ensure_future(wait_until_clear(web_page, cancel=cancel))
+    await asyncio.sleep(0.5)
+    cancel.set()
+    with pytest.raises(Cancelled):
+        await asyncio.wait_for(waiting, 10)
+
+
+async def _send(page: Any, reply_kind: str) -> int:
+    assert await load_fixture(page, "chatgpt/composer.html")
+    await run_js(page, f"window.__fixture.reply = {js_string(reply_kind)}; window.__fixture.replyDelayMs = 200; true")
+    await wait_for_composer(page, timeout=10)
+    return await submit_prompt(page, "Write the resume.")
+
+
+async def test_an_error_notice_instead_of_a_reply_is_reported_at_once(web_page, fast_polls, monkeypatch):
+    monkeypatch.setattr(chatgpt, "REPLY_ERROR_GRACE_SECONDS", 0.5)
+    baseline = await _send(web_page, "error")
+    started = asyncio.get_running_loop().time()
+    with pytest.raises(ReplyStalled) as caught:
+        await wait_for_reply(web_page, baseline, timeout=60)
+    assert caught.value.reason == "error"
+    assert asyncio.get_running_loop().time() - started < 10  # not the 9-minute limit
+
+
+async def test_the_usage_limit_notice_is_its_own_problem(web_page, fast_polls):
+    baseline = await _send(web_page, "limit")
+    with pytest.raises(UsageLimit):
+        await wait_for_reply(web_page, baseline, timeout=60)
+
+
+async def test_no_reply_started_in_time_counts_as_stuck(web_page, fast_polls, monkeypatch):
+    monkeypatch.setattr(chatgpt, "NO_REPLY_SECONDS", 2.0)
+    baseline = await _send(web_page, "silent")
+    with pytest.raises(ReplyStalled) as caught:
+        await wait_for_reply(web_page, baseline, timeout=60)
+    assert caught.value.reason == "no_reply"
+
+
+async def test_a_reply_that_has_started_is_never_called_stuck(web_page, fast_polls, monkeypatch):
+    # The no-reply limit is about a reply that never starts; a slow one gets the full time.
+    monkeypatch.setattr(chatgpt, "NO_REPLY_SECONDS", 1.0)
+    assert await load_fixture(web_page, "chatgpt/composer.html")
+    await run_js(web_page, "window.__fixture.streamMs = 3000; window.__fixture.replyDelayMs = 200; true")
+    await wait_for_composer(web_page, timeout=10)
+    baseline = await submit_prompt(web_page, "Write the resume.")
+    assert json.loads(await wait_for_reply(web_page, baseline, timeout=30))["ok"] is True
+
+
+def test_the_no_reply_limit_is_two_minutes():
+    assert chatgpt.NO_REPLY_SECONDS == 120.0
+
+
+async def test_the_no_reply_limit_can_be_set_per_call(web_page, fast_polls):
+    # Settings > ChatGPT timing > "Reply must start within" reaches the driver this way.
+    baseline = await _send(web_page, "silent")
+    with pytest.raises(ReplyStalled) as caught:
+        await wait_for_reply(web_page, baseline, timeout=60, no_reply_seconds=2.0)
+    assert caught.value.reason == "no_reply" and "within 2 seconds" in str(caught.value)

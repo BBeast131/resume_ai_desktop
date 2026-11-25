@@ -200,3 +200,53 @@ async def test_ctrl_f_finds_text_in_the_page_like_chrome(qtbot, web_profile):
     QTest.keyClick(browser.find_input, Qt.Key.Key_Escape)
     assert not browser.find_bar.isVisible() and browser.find_count.text() == ""
     browser.close_all()
+
+
+async def test_chatgpt_keeps_drawing_while_the_window_is_hidden(qtbot, web_profile):
+    """Minimized or on another Windows desktop: ChatGPT must still think it is on screen."""
+    from app.browser.profile import KEEPALIVE_NAME, install_keepalive
+    from tests.helpers import load_html
+
+    install_keepalive(web_profile)
+    install_keepalive(web_profile)  # idempotent
+    assert len(web_profile.scripts().find(KEEPALIVE_NAME)) == 1
+
+    browser = BrowserWidget(web_profile, keep_pages_active=False)
+    qtbot.addWidget(browser)
+    view = browser.add_tab(None)
+    await load_html(view.page(), "<html><body><p>chat</p></body></html>", "https://chatgpt.com/c/abc")
+    page = view.page()
+    page.setVisible(False)  # what minimizing the window does to the page
+    await asyncio.sleep(0.3)
+
+    assert await run_js(page, "document.hidden") is False
+    assert await run_js(page, "document.visibilityState") == "visible"
+    # An animation frame still runs although nothing is painted.
+    await run_js(page, "window.__frames = 0; requestAnimationFrame(() => { window.__frames += 1; })")
+    for _ in range(40):
+        if await run_js(page, "window.__frames") == 1:
+            break
+        await asyncio.sleep(0.05)
+    assert await run_js(page, "window.__frames") == 1
+    # A cancelled frame never runs.
+    await run_js(page, "window.__late = 0; cancelAnimationFrame(requestAnimationFrame(() => { window.__late = 1; }))")
+    await asyncio.sleep(0.3)
+    assert await run_js(page, "window.__late") == 0
+
+    # Other sites are left exactly as they are.
+    other = browser.add_tab(None)
+    await load_html(other.page(), "<html><body>job</body></html>", "https://careers.acme.test/jobs/1")
+    assert await run_js(other.page(), "typeof window.__RAI_KEEPALIVE__") == "undefined"
+    browser.close_all()
+
+
+def test_chromium_flags_merge_disabled_features(monkeypatch):
+    import os
+
+    monkeypatch.setenv("QTWEBENGINE_CHROMIUM_FLAGS", "--no-sandbox --disable-features=Foo")
+    apply_chromium_flags()
+    flags = os.environ["QTWEBENGINE_CHROMIUM_FLAGS"].split()
+    disabled = [flag for flag in flags if flag.startswith("--disable-features=")]
+    assert disabled == ["--disable-features=Foo,CalculateNativeWinOcclusion,IntensiveWakeUpThrottling"]
+    apply_chromium_flags()  # running twice changes nothing
+    assert os.environ["QTWEBENGINE_CHROMIUM_FLAGS"].split() == flags

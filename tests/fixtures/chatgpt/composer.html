@@ -28,6 +28,13 @@
     keepStop          the Stop button stays after the reply is complete
     neverReply        Stop shows for ever and no reply comes
     swallowFirstPaste the first paste event is ignored (a fresh composer can do that)
+    reply             'normal' (default); 'silent': the message is taken but nothing happens
+                      (no Stop, no reply); 'error': ChatGPT's "Something went wrong" notice
+                      instead of a reply; 'limit': its usage-limit notice instead of a reply
+
+  The same can be set in the address: ?reply=error. ?check=MS puts a Cloudflare "verify you
+  are human" box over the page while it loads, removed after MS ms (0: it stays until
+  window.__clearCheck() is called). window.__showCheck() puts it up at any time.
 
   window.__state() reports what happened, in numbers only.
 -->
@@ -51,7 +58,26 @@
   let dropPastesUntil = 0;
   const stats = { pastes: 0, droppedPastes: 0, swallowedPastes: 0, largestPaste: 0, selectAll: 0, deletes: 0, enterSends: 0, clickSends: 0 };
   window.__sent = [];     // what was actually submitted
-  window.__fixture = { replyDelayMs: 900, streamMs: 0, keepStop: false, neverReply: false, swallowFirstPaste: false };
+  window.__fixture = { replyDelayMs: 900, streamMs: 0, keepStop: false, neverReply: false, swallowFirstPaste: false, reply: 'normal' };
+  const query = new URLSearchParams(window.location.search);
+  if (query.get('reply')) window.__fixture.reply = query.get('reply');
+
+  // A Cloudflare check shown over the page while the message box stays in place.
+  window.__showCheck = () => {
+    if (document.getElementById('cf-box')) return;
+    const box = document.createElement('div');
+    box.id = 'cf-box';
+    box.className = 'cf-turnstile';
+    box.style.cssText = 'position:fixed;top:40px;left:40px;width:300px;height:65px;background:#fff;border:1px solid #ccc;z-index:10';
+    box.textContent = 'Verify you are human';
+    document.body.appendChild(box);
+  };
+  window.__clearCheck = () => { const box = document.getElementById('cf-box'); if (box) box.remove(); };
+  if (query.has('check')) {
+    window.__showCheck();
+    const ms = Number(query.get('check'));
+    if (ms > 0) setTimeout(window.__clearCheck, ms);
+  }
 
   function render() {
     composer.innerHTML = '';
@@ -145,6 +171,20 @@
     voice.innerHTML = '<button type="button" aria-label="Stop">Stop</button>';
     const options = Object.assign({}, window.__fixture);
     if (options.neverReply) return;
+    if (options.reply === 'silent') { idle(); return; }
+    if (options.reply === 'error' || options.reply === 'limit') {
+      setTimeout(() => {
+        const notice = document.createElement('div');
+        notice.setAttribute('role', 'alert');
+        notice.className = 'text-token-text-error';
+        notice.textContent = options.reply === 'limit'
+          ? "You've reached our limit of messages per hour. Please try again later."
+          : 'Something went wrong while generating the response. If this issue persists please contact us.';
+        thread.appendChild(notice);
+        idle();
+      }, options.replyDelayMs);
+      return;
+    }
 
     setTimeout(() => {
       const unit = document.createElement('div');

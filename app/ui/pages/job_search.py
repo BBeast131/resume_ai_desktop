@@ -7,6 +7,9 @@ Two modes, switched at the top of the page and remembered:
   nothing is saved until you press "Save job" above the browser. The page is
   read like an auto-mode save (URL, company, role, description); when
   something is missing or doubtful, a short review dialog asks you first.
+
+In both modes a JobRight job, once saved, is marked "Already Applied" on JobRight
+(its "..." menu), so JobRight stops showing it. A switch in the header turns this off.
 """
 
 from __future__ import annotations
@@ -14,12 +17,14 @@ from __future__ import annotations
 import asyncio
 import logging
 
+import shiboken6
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtWebEngineCore import QWebEngineProfile
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QCheckBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QVBoxLayout, QWidget
 
 from app.automation.capture import CaptureResult, capture_job
 from app.automation.job_rules import MIN_JD_CHARS, is_jobright_detail_url, url_key
+from app.automation.jobright_applied import MarkResult, has_card, jobright_job_id, mark_applied
 from app.automation.manual_save import ManualDraft, ManualSaveResult, read_manual, save_manual
 from app.browser.browser import BrowserTab, BrowserWidget, host_matches, host_of, plain_tip
 from app.ui import icons
@@ -28,6 +33,8 @@ from app.ui.theme import tokens
 from app.ui.widgets.common import Modal, PageHeader, SegmentedControl, ToastHost, button, label
 
 log = logging.getLogger(__name__)
+
+TOAST_NOT_MARKED = 'Saved. JobRight\'s "Already Applied" could not be set for this job.'
 
 SITES = {"jobright": ("JobRight.ai", "https://jobright.ai/"), "hiring_cafe": ("HiringCafe.com", "https://hiring.cafe/")}
 MODES = {"auto": "Auto", "manual": "Manual"}
@@ -112,6 +119,17 @@ class JobSearchPage(QWidget):
         layout.setSpacing(12)
         self.mode = ctx.settings.job_search_mode
         self._saving = False
+        #: One "Already Applied" at a time: each opens a menu on the same JobRight list.
+        self._mark_lock = asyncio.Lock()
+        self.marks: list[MarkResult] = []
+        self.mark_applied = QCheckBox("Mark applied on JobRight")
+        self.mark_applied.setObjectName("MarkAppliedSwitch")
+        self.mark_applied.setToolTip(
+            'After a JobRight job is saved, choose "Already Applied" in its ... menu on JobRight, '
+            "so JobRight stops showing it. Nothing is applied for."
+        )
+        self.mark_applied.setChecked(ctx.settings.jobright_mark_applied)
+        self.mark_applied.toggled.connect(self._mark_applied_toggled)
         self.mode_switch = SegmentedControl(list(MODES.items()), self.mode)
         self.mode_switch.setToolTip("Auto saves every job you open. Manual lets you open any site and save by hand.")
         self.mode_switch.changed.connect(self.set_mode)
@@ -119,6 +137,7 @@ class JobSearchPage(QWidget):
         self.selector.changed.connect(self.open_site)
         self.header = PageHeader("Job Search", SUBTITLES[self.mode], self.selector)
         self.header.right.insertWidget(0, self.mode_switch)
+        self.header.right.insertWidget(0, self.mark_applied)
         layout.addWidget(self.header)
 
         # Manual mode only: the save bar above the browser.
@@ -242,25 +261,53 @@ class JobSearchPage(QWidget):
             self.toasts.show(draft.refused, "warning")
             return None
         if draft.ready:
-            return self._store(draft, draft.role, draft.company, draft.jd_text)
-        self.review(draft)
+            return self._store(draft, draft.role, draft.company, draft.jd_text, view)
+        self.review(draft, view)
         return None
 
-    def review(self, draft: ManualDraft) -> ManualSaveDialog:
+    def review(self, draft: ManualDraft, view: BrowserTab | None = None) -> ManualSaveDialog:
         dialog = ManualSaveDialog(self, draft)
-        dialog.accepted.connect(lambda: self._store(draft, *dialog.values()))
+        dialog.accepted.connect(lambda: self._store(draft, *dialog.values(), view))
         dialog.open()
         return dialog
 
-    def _store(self, draft: ManualDraft, role: str, company: str, jd_text: str) -> ManualSaveResult:
+    def _store(
+        self, draft: ManualDraft, role: str, company: str, jd_text: str, view: BrowserTab | None = None
+    ) -> ManualSaveResult:
         result = save_manual(
             self.ctx.store, url=draft.url, role=role, company=company, jd_text=jd_text, confidence=draft.confidence
         )
         self.toasts.show(result.toast, result.kind)
         if result.saved:
             self.ctx.changed("jobs")
+        if view is not None and result.code in ("saved", "duplicate_saved", "duplicate_generated"):
+            if self._marks(draft.url):
+                spawn(self._mark_jobright(view, draft.url, close=True))  # then its tab goes
+            else:
+                self.finish_tab(view)  # done with this job: its tab goes
         self._refresh_save_bar()
         return result
+
+    def finish_tab(self, view: BrowserTab) -> None:
+        """A job page that has been saved (or skipped) leaves the screen.
+
+        A tab a job link opened is closed, and the tab it came from comes back to the front.
+        A tab you navigated in yourself (no opener) goes back to the page before instead, so a
+        list of results is never lost; with nothing to go back to, it is closed too.
+        """
+        browser = self.browser
+        # The tab may have been closed (and deleted) while the job was being saved.
+        if browser is None or not shiboken6.isValid(view) or browser.tabs.indexOf(view) < 0:
+            return
+        opener = view.opener if view.opener is not None and shiboken6.isValid(view.opener) else None
+        if opener is None:
+            history = view.history()
+            if history.canGoBack():
+                view.back()
+                return
+        elif browser.tabs.indexOf(opener) >= 0 and browser.current() is view:
+            browser.show_tab(opener)
+        browser.close_tab(view)
 
     # -- sites ---------------------------------------------------------------------------
 
@@ -323,6 +370,64 @@ class JobSearchPage(QWidget):
             # Not saved: let a later visit to the same page try again (after signing in, say).
             self._seen.discard(key)
         self._report(result)
+        # Saved or skipped: the tab this job opened is done. A page that needs you
+        # (sign-in, "verify you are human") stays open so you can fix it.
+        done = view.opener is not None and result.code != "needs_user_action"
+        if result.code in ("saved", "duplicate") and self._marks(url):
+            await self._mark_jobright(view, url, close=done)
+        elif done:
+            self.finish_tab(view)
+        return result
+
+    # -- JobRight: "Already Applied" ----------------------------------------------------
+
+    def _mark_applied_toggled(self, on: bool) -> None:
+        self.ctx.settings.jobright_mark_applied = on
+        self.toasts.show(
+            "Saved JobRight jobs will be marked Already Applied on JobRight."
+            if on
+            else "Saved JobRight jobs stay as they are on JobRight.",
+            "info",
+        )
+
+    def _marks(self, url: str) -> bool:
+        return self.mark_applied.isChecked() and jobright_job_id(url) is not None
+
+    async def _mark_jobright(self, view: BrowserTab, url: str, *, close: bool) -> MarkResult | None:
+        """Mark the saved JobRight job "Already Applied" on JobRight, then (if `close`) finish its tab.
+
+        On the list it was opened from when its card is there (the card disappears, as when you
+        do it yourself), otherwise on the job's own page.
+        """
+        job_id = jobright_job_id(url)
+        if job_id is None:
+            if close:
+                self.finish_tab(view)
+            return None
+        async with self._mark_lock:
+            browser = self.browser
+            result: MarkResult | None = None
+            try:
+                opener = view.opener
+                if opener is not None and (browser is None or browser.tabs.indexOf(opener) < 0):
+                    opener = None
+                if opener is not None and await has_card(opener.page(), job_id):
+                    # Back to the list first: a page in a hidden tab may not draw its menus.
+                    if close:
+                        self.finish_tab(view)
+                    elif browser is not None:
+                        browser.show_tab(opener)
+                    result = await mark_applied(opener.page(), job_id)
+                else:
+                    result = await mark_applied(view.page(), job_id)
+                    if close:
+                        self.finish_tab(view)
+            except RuntimeError:
+                return None  # a tab was closed meanwhile
+        self.marks.append(result)
+        del self.marks[:-100]
+        if not result.marked:
+            self.toasts.show(TOAST_NOT_MARKED, "info")
         return result
 
     def _report(self, result: CaptureResult) -> None:

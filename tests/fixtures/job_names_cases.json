@@ -1,0 +1,357 @@
+{
+ "company": [
+  [
+   "Acme Robotics, Inc.",
+   "Acme Robotics"
+  ],
+  [
+   "Globex Corporation | Careers",
+   "Globex"
+  ],
+  [
+   "Initech LLC",
+   "Initech"
+  ],
+  [
+   "The Coca-Cola Company",
+   "The Coca-Cola Company"
+  ],
+  [
+   "Stripe",
+   "Stripe"
+  ],
+  [
+   "at Acme Inc",
+   "Acme"
+  ],
+  [
+   "Acme (Remote)",
+   "Acme"
+  ],
+  [
+   "Datadog, Inc. - New York, NY",
+   "Datadog"
+  ],
+  [
+   "Booz Allen Hamilton Inc.",
+   "Booz Allen Hamilton"
+  ],
+  [
+   "Acme Co.",
+   "Acme"
+  ],
+  [
+   "ABC Holdings Pvt Ltd",
+   "ABC Holdings"
+  ],
+  [
+   "Very Long Company Name That Goes On And On With Many Words Technologies Incorporated Worldwide",
+   "Very Long Company Name That Goes On And On With Many Words"
+  ],
+  [
+   "  Acme   Health  ",
+   "Acme Health"
+  ],
+  [
+   "Wayfair LLC - Remote",
+   "Wayfair"
+  ],
+  [
+   "Siemens AG",
+   "Siemens"
+  ],
+  [
+   "Shopify Careers",
+   "Shopify"
+  ],
+  [
+   "",
+   ""
+  ]
+ ],
+ "role": [
+  [
+   "Senior Data Engineer - Remote (US) | R-12345",
+   "",
+   "Senior Data Engineer"
+  ],
+  [
+   "Software Engineer - Backend",
+   "",
+   "Software Engineer - Backend"
+  ],
+  [
+   "Software Engineer, Backend",
+   "",
+   "Software Engineer, Backend"
+  ],
+  [
+   "Data Engineer at Acme",
+   "Acme Inc.",
+   "Data Engineer"
+  ],
+  [
+   "Staff ML Engineer (Remote - USA)",
+   "",
+   "Staff ML Engineer"
+  ],
+  [
+   "Product Manager - Austin, TX",
+   "",
+   "Product Manager"
+  ],
+  [
+   "Senior Software Engineer, Platform - Hybrid - New York, NY",
+   "",
+   "Senior Software Engineer, Platform"
+  ],
+  [
+   "Job Application for Backend Engineer at Stripe",
+   "Stripe",
+   "Backend Engineer"
+  ],
+  [
+   "Engineer (m/w/d)",
+   "",
+   "Engineer"
+  ],
+  [
+   "Sr. Engineer #12345",
+   "",
+   "Sr. Engineer"
+  ],
+  [
+   "Software Engineer II - 2025-1234",
+   "",
+   "Software Engineer II"
+  ],
+  [
+   "Principal Engineer | Remote, United States",
+   "",
+   "Principal Engineer"
+  ],
+  [
+   "Lead AI Engineer",
+   "",
+   "Lead AI Engineer"
+  ],
+  [
+   "Security Engineer (Remote) - Acme",
+   "Acme",
+   "Security Engineer"
+  ],
+  [
+   "Software Engineer (Python/Go)",
+   "",
+   "Software Engineer (Python/Go)"
+  ],
+  [
+   "Data Analyst Req ID 4567",
+   "",
+   "Data Analyst"
+  ],
+  [
+   "Full Stack Developer, Remote",
+   "",
+   "Full Stack Developer"
+  ],
+  [
+   "Machine Learning Engineer - Full-time",
+   "",
+   "Machine Learning Engineer"
+  ],
+  [
+   "",
+   "",
+   ""
+  ]
+ ],
+ "url": [
+  [
+   "https://boards.greenhouse.io/acmerobotics/jobs/123",
+   [
+    "Acmerobotics",
+    0.5,
+    "greenhouse"
+   ]
+  ],
+  [
+   "https://job-boards.greenhouse.io/stripe/jobs/1",
+   [
+    "Stripe",
+    0.5,
+    "greenhouse"
+   ]
+  ],
+  [
+   "https://jobs.lever.co/palantir/abc",
+   [
+    "Palantir",
+    0.5,
+    "lever"
+   ]
+  ],
+  [
+   "https://jobs.ashbyhq.com/openai/123",
+   [
+    "Openai",
+    0.5,
+    "ashby"
+   ]
+  ],
+  [
+   "https://nvidia.wd5.myworkdayjobs.com/en-US/NVIDIAExternalCareerSite/job/x",
+   [
+    "Nvidia",
+    0.35,
+    "workday"
+   ]
+  ],
+  [
+   "https://careers.acme-robotics.com/jobs/123",
+   [
+    "Acme Robotics",
+    0.3,
+    "careers-site"
+   ]
+  ],
+  [
+   "https://www.acme.com/careers/123",
+   [
+    "Acme",
+    0.3,
+    "careers-site"
+   ]
+  ],
+  [
+   "https://www.linkedin.com/jobs/view/1",
+   null
+  ],
+  [
+   "https://jobright.ai/jobs/info/1",
+   null
+  ],
+  [
+   "https://careers-acme.icims.com/jobs/1/x/job",
+   [
+    "Acme",
+    0.4,
+    "icims"
+   ]
+  ],
+  [
+   "https://acme.bamboohr.com/careers/12",
+   [
+    "Acme",
+    0.5,
+    "bamboohr"
+   ]
+  ],
+  [
+   "https://apply.workable.com/acme-inc/j/ABC/",
+   [
+    "Acme",
+    0.5,
+    "workable"
+   ]
+  ],
+  [
+   "https://jobs.smartrecruiters.com/Visa/7443",
+   [
+    "Visa",
+    0.5,
+    "smartrecruiters"
+   ]
+  ],
+  [
+   "https://www.indeed.com/viewjob?jk=1",
+   null
+  ],
+  [
+   "https://acme.com/about",
+   null
+  ],
+  [
+   "https://hiring.cafe/job/1",
+   null
+  ],
+  [
+   "https://acme.breezy.hr/p/123",
+   [
+    "Acme",
+    0.5,
+    "breezy"
+   ]
+  ],
+  [
+   "https://app.dover.com/apply/acme-ai/123",
+   [
+    "Acme AI",
+    0.5,
+    "dover"
+   ]
+  ],
+  [
+   "https://jobs.example.co.uk/role/1",
+   [
+    "Example",
+    0.3,
+    "careers-site"
+   ]
+  ],
+  [
+   "not a url",
+   null
+  ]
+ ],
+ "urlKey": [
+  [
+   "https://boards.greenhouse.io/acme/jobs/4011?gh_src=abc",
+   "greenhouse:acme:4011"
+  ],
+  [
+   "https://job-boards.greenhouse.io/embed/job_app?for=acme&token=123",
+   "greenhouse:acme:123"
+  ],
+  [
+   "https://jobs.lever.co/Acme/0b5f9d2a-1c2d-4e5f-8a9b-0c1d2e3f4a5b/apply",
+   "lever:acme:0b5f9d2a-1c2d-4e5f-8a9b-0c1d2e3f4a5b"
+  ],
+  [
+   "https://jobs.ashbyhq.com/openai/0b5f9d2a-1c2d-4e5f-8a9b-0c1d2e3f4a5b",
+   "ashby:openai:0b5f9d2a-1c2d-4e5f-8a9b-0c1d2e3f4a5b"
+  ],
+  [
+   "https://apply.workable.com/acme/j/ABC123DEF/",
+   "workable:ABC123DEF"
+  ],
+  [
+   "https://www.Example.com/Careers/Job/123/?utm_source=x&b=2&a=1#section",
+   "example.com/careers/job/123?a=1&b=2"
+  ],
+  [
+   "https://example.com/jobs/123/apply",
+   "example.com/jobs/123"
+  ],
+  [
+   "https://example.com:8443/jobs/1",
+   "example.com:8443/jobs/1"
+  ],
+  [
+   "https://example.com/#/jobs/123/",
+   "example.com#/jobs/123"
+  ],
+  [
+   "https://www.indeed.com/viewjob?jk=abc123&tk=zzz",
+   "indeed.com/viewjob?jk=abc123"
+  ],
+  [
+   "not a url",
+   "not a url"
+  ],
+  [
+   "https://jobright.ai/jobs/info/66f1a2b3c4d5e6f7a8b9c0d1?utm_campaign=x",
+   "jobright.ai/jobs/info/66f1a2b3c4d5e6f7a8b9c0d1"
+  ]
+ ]
+}

@@ -1,0 +1,31 @@
+{
+  "contact": {
+    "fullName": "José Álvarez-Núñez",
+    "email": "jose@example.com"
+  },
+  "summary": [
+    "Product-minded data engineer who builds reliable pipelines — from ingestion to dashboards — and enjoys making messy data trustworthy for analysts and executives alike."
+  ],
+  "skills": [
+    {
+      "category": "Data",
+      "items": [
+        "dbt",
+        "Airflow",
+        "BigQuery",
+        "Looker"
+      ]
+    }
+  ],
+  "experience": [
+    {
+      "company": "Acme Analytics",
+      "role": "Data Engineer",
+      "startDate": "2020",
+      "endDate": "2024",
+      "bullets": [
+        "Rebuilt 140 dbt models with tests and documentation, cutting broken dashboard incidents by 80%."
+      ]
+    }
+  ]
+}

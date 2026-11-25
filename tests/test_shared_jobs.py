@@ -26,7 +26,7 @@ def days_ago(days: float):
 
 def profile(tmp_path: Path, account: str, pool: SharedPool) -> tuple[Store, FakeServer, SyncEngine]:
     store = make_store(tmp_path, account)
-    server = FakeServer(pool)
+    server = FakeServer(pool, user=account)
     return store, server, SyncEngine(store, server)  # type: ignore[arg-type]
 
 
@@ -189,26 +189,14 @@ async def test_two_profiles_share_finds_but_keep_their_own_progress(tmp_path):
     assert len(anna.list_saved_jobs()) == 3 and len(pool.rows) == 4
 
 
-async def test_an_older_web_app_without_the_shared_list_does_not_break_sync(tmp_path):
-    pool = SharedPool()
-    pool.missing = True
-    store, server, engine = profile(tmp_path, ANNA, pool)
-    job = add_job(store, 1).job
-    status = await engine.sync()
-    assert status.phase == "idle" and status.last_error is None
-    assert job.id in server.saved_jobs
-    assert store.get_saved_job(job.id).published_at is None  # shared once the web app has the list
-
-    pool.missing = False
-    await engine.sync()
-    assert [row["urlKey"] for row in pool.rows] == [job.url_key]
-
-
 async def test_a_large_first_read_is_paged(tmp_path):
     pool = SharedPool()
-    pool.push([shared(n, foundAt=to_iso(days_ago(1))) | {"urlKey": f"k/{n}", "company": f"C{n}"} for n in range(50)])
-    pool.push(
-        [shared(n, foundAt=to_iso(days_ago(1))) | {"urlKey": f"k/{n}", "company": f"C{n}"} for n in range(50, 120)][:50]
+    pool.publish(
+        [shared(n, foundAt=to_iso(days_ago(1))) | {"urlKey": f"k/{n}", "company": f"C{n}"} for n in range(50)], "carol"
+    )
+    pool.publish(
+        [shared(n, foundAt=to_iso(days_ago(1))) | {"urlKey": f"k/{n}", "company": f"C{n}"} for n in range(50, 100)],
+        "carol",
     )
     store, _server, engine = profile(tmp_path, BOB, pool)
     await engine.sync()
@@ -243,3 +231,70 @@ def test_an_existing_database_is_upgraded_in_place(tmp_path):
     assert job is not None and job.shared is False and job.published_at is None
     assert store.sync_state().shared_cursor is None
     assert database.meta("schema_version") == "1"  # the web importer still accepts the file
+
+
+# ---------------------------------------------------------------------------
+# Only approved profiles see everyone's jobs
+# ---------------------------------------------------------------------------
+
+
+async def test_a_profile_that_is_not_approved_receives_only_its_own_finds(tmp_path):
+    pool = SharedPool()
+    pool.scoped = True
+    anna, _anna_server, anna_sync = profile(tmp_path / "anna", ANNA, pool)
+    add_job(anna, 1, now=days_ago(2))
+    await anna_sync.sync()
+
+    bob, _bob_server, bob_sync = profile(tmp_path / "bob", BOB, pool)
+    own = add_job(bob, 3, now=days_ago(1)).job
+    await bob_sync.sync()
+    assert [job.url_key for job in bob.list_saved_jobs()] == [own.url_key]  # nothing of Anna's
+    assert bob.sync_state().shared_scope == "own"
+
+    # Bob's second PC gets Bob's own find, not marked as someone else's.
+    bob_pc2 = make_store(tmp_path / "bob2", BOB)
+    pc2_server = FakeServer(pool, user=BOB)
+    await SyncEngine(bob_pc2, pc2_server).sync()  # type: ignore[arg-type]
+    assert [(job.url_key, job.shared) for job in bob_pc2.list_saved_jobs()] == [(own.url_key, False)]
+
+
+async def test_jobs_received_before_approval_was_required_leave_and_come_back_on_approval(tmp_path):
+    from app.data.store import SHARED_ACCESS_REMOVED
+
+    pool = SharedPool()
+    anna, _anna_server, anna_sync = profile(tmp_path / "anna", ANNA, pool)
+    add_job(anna, 1, now=days_ago(2))
+    add_job(anna, 2, now=days_ago(2))
+    await anna_sync.sync()
+
+    bob, bob_server, bob_sync = profile(tmp_path / "bob", BOB, pool)
+    mine = add_job(bob, 3, now=days_ago(1)).job
+    await bob_sync.sync()  # an older web app: everyone receives everything
+    assert sorted(job.url_key for job in bob.list_saved_jobs()) == [
+        "jobright.ai/jobs/info/1",
+        "jobright.ai/jobs/info/2",
+        "jobright.ai/jobs/info/3",
+    ]
+
+    # The web app now requires approval and Bob is not approved: Anna's jobs leave his list.
+    pool.scoped = True
+    await bob_sync.sync()
+    assert [job.url_key for job in bob.list_saved_jobs()] == [mine.url_key]
+    removed = [row for row in bob_server.saved_jobs.values() if row.get("deletedAt")]
+    assert {row["url"] for row in removed} == {"https://jobright.ai/jobs/info/1", "https://jobright.ai/jobs/info/2"}
+    assert all(row["attentionReason"] == SHARED_ACCESS_REMOVED for row in removed)
+    # Done on the server (no web app, no extra request); the next sync has nothing more to take out.
+    await bob_sync.sync()
+    assert [job.url_key for job in bob.list_saved_jobs()] == [mine.url_key]
+
+    # An administrator approves Bob: Anna's jobs come back.
+    pool.approved.add(BOB)
+    await bob_sync.sync()
+    assert sorted(job.url_key for job in bob.list_saved_jobs()) == [
+        "jobright.ai/jobs/info/1",
+        "jobright.ai/jobs/info/2",
+        "jobright.ai/jobs/info/3",
+    ]
+    assert bob.sync_state().shared_scope == "all"
+    back = {job.url_key: job for job in bob.list_saved_jobs()}
+    assert back["jobright.ai/jobs/info/1"].shared and back["jobright.ai/jobs/info/1"].attention_reason is None

@@ -1,15 +1,13 @@
 """The web app's API, as the desktop sees it.
 
-Every request carries the signed-in user's own access token. The web app is
-the authority on formats: it validates resume JSON, renders PDF and DOCX, runs
-the Groq check and stores synced records.
+Every request carries the signed-in user's own access token. The desktop uses
+the web app only for the account and its settings, the AI job check and the
+admin views: it syncs with Supabase directly and makes PDF and DOCX files itself.
 """
 
 from __future__ import annotations
 
-import re
 from typing import Any
-from urllib.parse import unquote
 
 import httpx
 
@@ -30,21 +28,6 @@ class OfflineError(ApiError):
 
     def __init__(self, message: str = "The web app could not be reached. Check your internet connection.") -> None:
         super().__init__(message, "OFFLINE", 0)
-
-
-def filename_from_disposition(header: str | None, fallback: str) -> str:
-    """The server's own file name: `Full Name_Role_Company.pdf`."""
-    if not header:
-        return fallback
-    star = re.search(r"filename\*\s*=\s*UTF-8''([^;]+)", header, flags=re.IGNORECASE)
-    if star:
-        name = unquote(star.group(1).strip())
-    else:
-        plain = re.search(r'filename\s*=\s*"?([^";]+)"?', header, flags=re.IGNORECASE)
-        name = plain.group(1).strip() if plain else fallback
-    # Never let a header choose a folder.
-    name = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", name).strip(" .")
-    return name or fallback
 
 
 class WebApi:
@@ -140,42 +123,8 @@ class WebApi:
     async def get_config(self) -> dict[str, Any]:
         return dict(await self._json("GET", "/api/desktop/config") or {})
 
-    async def validate_resume(self, model_output: str) -> dict[str, Any]:
-        return dict(await self._json("POST", "/api/desktop/validate-resume", json={"modelOutput": model_output}) or {})
-
-    async def render(self, resume: Any, company: str | None, role: str | None, fmt: str) -> tuple[bytes, str]:
-        response = await self._send(
-            "POST", "/api/desktop/render", json={"resume": resume, "company": company, "role": role, "format": fmt}
-        )
-        if response.status_code >= 400:
-            raise self._error(response)
-        name = filename_from_disposition(response.headers.get("content-disposition"), f"Resume.{fmt}")
-        return response.content, name
-
     async def extract_validate(self, payload: dict[str, Any]) -> dict[str, Any]:
         return dict(await self._json("POST", "/api/desktop/extract-validate", json=payload) or {})
-
-    async def sync_push(self, body: dict[str, Any]) -> dict[str, Any]:
-        return dict(await self._json("POST", "/api/desktop/sync", json=body) or {})
-
-    async def sync_pull(self, since: str | None, *, slim: bool, limit: int = 100) -> dict[str, Any]:
-        params: dict[str, Any] = {"limit": limit, "slim": "1" if slim else "0"}
-        if since:
-            params["since"] = since
-        return dict(await self._json("GET", "/api/desktop/sync", params=params) or {})
-
-    # -- the shared job list (every profile's finds) ----------------------------
-
-    async def public_jobs_push(self, jobs: list[dict[str, Any]]) -> dict[str, Any]:
-        return dict(await self._json("POST", "/api/desktop/public-jobs", json={"jobs": jobs}) or {})
-
-    async def public_jobs_pull(self, *, after: int, since: str | None = None, limit: int = 50) -> dict[str, Any]:
-        params: dict[str, Any] = {"after": after, "limit": limit}
-        if since:
-            params["since"] = since
-        return dict(await self._json("GET", "/api/desktop/public-jobs", params=params) or {})
-
-    # -- admin (read-only; the server checks the role again) ---------------------
 
     async def admin_users(self, search: str = "", page: int = 1, page_size: int = 100) -> dict[str, Any]:
         params: dict[str, Any] = {"page": page, "pageSize": page_size}

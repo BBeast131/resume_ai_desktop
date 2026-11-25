@@ -19,6 +19,7 @@ What it guarantees:
 from __future__ import annotations
 
 import asyncio
+import time
 from collections.abc import Callable, Iterable
 from typing import Any
 from urllib.parse import quote_plus, urlsplit
@@ -31,6 +32,9 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QPushButton, QTabW
 
 from app.ui import icons
 from app.ui.theme import tokens
+
+#: A Job Search tab out of sight this long is frozen until it is shown again.
+FREEZE_AFTER_SECONDS = 90.0
 
 
 def plain_tip(text: str) -> str:
@@ -201,6 +205,8 @@ class BrowserWidget(QWidget):
     tab_closed = Signal(object)
     #: The current tab changed, or its address or loading state did.
     current_changed = Signal()
+    #: The user tried to close a tab that `in_use` says must stay open.
+    close_refused = Signal(object)
 
     def __init__(
         self,
@@ -214,6 +220,13 @@ class BrowserWidget(QWidget):
         super().__init__(parent)
         self.profile = profile
         self.keep_pages_active = keep_pages_active
+        #: When each tab left the screen (Job Search freezes tabs out of sight for a while).
+        self._hidden_since: dict[BrowserTab, float] = {}
+        self._idle_timer = QTimer(self)
+        self._idle_timer.setInterval(30_000)
+        self._idle_timer.timeout.connect(self._freeze_idle)
+        if not keep_pages_active:
+            self._idle_timer.start()
         #: Where the home buttons may go. None means "anywhere" (the generator's browser).
         self.allowed_hosts = tuple(allowed_hosts) if allowed_hosts is not None else None
         t = tokens()
@@ -288,7 +301,9 @@ class BrowserWidget(QWidget):
         self.tabs.setTabsClosable(closable_tabs)
         self.tabs.setMovable(True)
         self.tabs.setElideMode(Qt.TextElideMode.ElideRight)
-        self.tabs.tabCloseRequested.connect(self._close_index)
+        self.tabs.tabCloseRequested.connect(self._close_requested)
+        #: Asked before a tab's X closes it: True keeps it open (a tab a run is working in).
+        self.in_use: Callable[[BrowserTab], bool] | None = None
         self.tabs.currentChanged.connect(lambda _index: self._tab_changed())
         layout.addWidget(self.tabs, 1)
         self._sync_bar()
@@ -479,10 +494,18 @@ class BrowserWidget(QWidget):
         for view in self.views():
             self.close_tab(view)
 
+    def _close_requested(self, index: int) -> None:
+        view = self.tabs.widget(index)
+        if isinstance(view, BrowserTab) and self.in_use is not None and self.in_use(view):
+            self.close_refused.emit(view)
+            return
+        self._close_index(index)
+
     def _close_index(self, index: int) -> None:
         view = self.tabs.widget(index)
         self.tabs.removeTab(index)
         if isinstance(view, BrowserTab):
+            self._hidden_since.pop(view, None)
             self.tab_closed.emit(view)
             view.stop()
             page = view.page()
@@ -491,7 +514,46 @@ class BrowserWidget(QWidget):
             view.deleteLater()
         self._sync_bar()
 
+    # -- idle tabs ------------------------------------------------------------------------------
+
+    def _freeze_idle(self) -> None:
+        """Pause tabs that have been out of sight for a while (a list of results, an old job page).
+
+        A frozen page keeps its state and wakes the moment it is shown again; it uses no CPU
+        meanwhile. Only in browsers whose hidden pages may rest (Job Search): the generator's
+        pages are kept running. A tab that is loading is left alone.
+        """
+        if self.keep_pages_active:
+            return
+        now = time.monotonic()
+        current = self.current()
+        for view in self.views():
+            if view is current:
+                self._hidden_since.pop(view, None)
+                continue
+            since = self._hidden_since.setdefault(view, now)
+            page = view.page()
+            if page is None or view.loading or now - since < FREEZE_AFTER_SECONDS:
+                continue
+            try:
+                if page.lifecycleState() == QWebEnginePage.LifecycleState.Active:
+                    page.setLifecycleState(QWebEnginePage.LifecycleState.Frozen)
+            except RuntimeError:
+                pass  # the page went away
+
+    def _wake(self, view: BrowserTab | None) -> None:
+        if view is None:
+            return
+        self._hidden_since.pop(view, None)
+        page = view.page()
+        try:
+            if page is not None and page.lifecycleState() != QWebEnginePage.LifecycleState.Active:
+                page.setLifecycleState(QWebEnginePage.LifecycleState.Active)
+        except RuntimeError:
+            pass
+
     def _tab_changed(self) -> None:
+        self._wake(self.current())
         self._sync_bar()
         if self.find_bar.isVisible():
             self._find(backward=False, fresh=True)  # the open search follows you to the other tab
