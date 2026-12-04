@@ -1,13 +1,13 @@
-== Tue 11/17/2026 15:18:13.45 
+== Fri 12/04/2026 14:55:33.93 
 -- uv sync 
-Resolved 55 packages in 3ms
-Checked 48 packages in 4ms
+Resolved 55 packages in 1ms
+Checked 48 packages in 1ms
 -- pyinstaller 
-186 INFO: PyInstaller: 6.22.3, contrib hooks: 2026.8
-186 INFO: Python: 3.12.15
-212 INFO: Platform: Windows-11-10.0.26200-SP0
-212 INFO: Python environment: E:\Projects\Resume_generator_New\resume_ai_desktop\.venv
-263 INFO: Module search paths (PYTHONPATH):
+184 INFO: PyInstaller: 6.22.3, contrib hooks: 2026.8
+184 INFO: Python: 3.12.15
+219 INFO: Platform: Windows-11-10.0.26200-SP0
+219 INFO: Python environment: E:\Projects\Resume_generator_New\resume_ai_desktop\.venv
+253 INFO: Module search paths (PYTHONPATH):
 ['E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Scripts\\pyinstaller.exe',
  'C:\\Users\\WangYushi\\AppData\\Roaming\\uv\\python\\cpython-3.12-windows-x86_64-none\\python312.zip',
  'C:\\Users\\WangYushi\\AppData\\Roaming\\uv\\python\\cpython-3.12-windows-x86_64-none\\DLLs',
@@ -16,148 +16,149 @@ Checked 48 packages in 4ms
  'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv',
  'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages',
  'E:\\Projects\\Resume_generator_New\\resume_ai_desktop']
-717 INFO: Appending 'datas' from .spec
-720 INFO: checking Analysis
-780 INFO: Building because excludes changed
-780 INFO: Looking for Python shared library...
-781 INFO: Using Python shared library: C:\Users\WangYushi\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\python312.dll
-781 INFO: Running Analysis Analysis-00.toc
-781 INFO: Target bytecode optimization level: 0
-781 INFO: Initializing module dependency graph...
-782 INFO: Initializing module graph hook caches...
-822 INFO: Analyzing modules for base_library.zip ...
-2114 INFO: Processing standard module hook 'hook-heapq.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
-2192 INFO: Processing standard module hook 'hook-encodings.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
-3877 INFO: Processing standard module hook 'hook-math.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
-4101 INFO: Processing standard module hook 'hook-pickle.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
-7171 INFO: Caching module dependency graph...
-7199 INFO: Analyzing E:\Projects\Resume_generator_New\resume_ai_desktop\app\main.py
-7516 INFO: Processing standard module hook 'hook-multiprocessing.util.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
-7781 INFO: Processing standard module hook 'hook-xml.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
-8191 INFO: Processing standard module hook 'hook-_ctypes.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
-9300 INFO: Processing standard module hook 'hook-PySide6.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
-9552 INFO: Processing standard module hook 'hook-shiboken6.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
-9671 INFO: Processing standard module hook 'hook-PySide6.QtNetwork.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
-11718 INFO: Processing standard module hook 'hook-PySide6.QtCore.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
-13454 INFO: Processing standard module hook 'hook-PySide6.QtWebEngineCore.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
-14804 INFO: Processing standard module hook 'hook-PySide6.QtGui.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
-25126 INFO: Processing standard module hook 'hook-PySide6.QtWebChannel.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
-26064 INFO: Processing standard module hook 'hook-PySide6.QtWidgets.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
-28152 INFO: Processing standard module hook 'hook-sqlalchemy.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
-28841 INFO: Processing standard module hook 'hook-platform.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
-28860 INFO: Processing standard module hook 'hook-sysconfig.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
-29173 INFO: Processing pre-safe-import-module hook 'hook-typing_extensions.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
-29176 INFO: SetuptoolsInfo: initializing cached setuptools info...
-33065 INFO: Processing pre-safe-import-module hook 'hook-tomli.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
-33067 INFO: Setuptools: 'tomli' appears to be a setuptools-vendored copy - creating alias to 'setuptools._vendor.tomli'!
-33088 INFO: Processing standard module hook 'hook-setuptools.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
-33143 INFO: Processing pre-safe-import-module hook 'hook-distutils.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
-33251 INFO: Processing pre-safe-import-module hook 'hook-jaraco.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
-33252 INFO: Setuptools: 'jaraco' appears to be a partial setuptools-vendored copy - extending search paths to ['E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\jaraco', 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\setuptools\\_vendor\\jaraco']!
-33252 INFO: Processing pre-safe-import-module hook 'hook-jaraco.functools.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
-33268 INFO: Processing pre-safe-import-module hook 'hook-more_itertools.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
-33506 INFO: Processing standard module hook 'hook-_osx_support.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
-33550 INFO: Processing pre-safe-import-module hook 'hook-packaging.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
-34299 INFO: Processing pre-safe-import-module hook 'hook-jaraco.text.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
-34301 INFO: Setuptools: 'jaraco.text' appears to be a setuptools-vendored copy - creating alias to 'setuptools._vendor.jaraco.text'!
-34319 INFO: Processing standard module hook 'hook-setuptools._vendor.jaraco.text.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
-34321 INFO: Processing pre-safe-import-module hook 'hook-importlib_resources.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
-34322 INFO: Processing pre-safe-import-module hook 'hook-jaraco.context.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
-34630 INFO: Processing pre-safe-import-module hook 'hook-backports.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
-34631 INFO: Setuptools: 'backports' appears to be a full setuptools-vendored copy - creating alias to 'setuptools._vendor.backports'!
-37019 INFO: Processing pre-safe-import-module hook 'hook-wheel.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
-37020 INFO: Setuptools: 'wheel' appears to be a setuptools-vendored copy - creating alias to 'setuptools._vendor.wheel'!
-37720 INFO: Processing standard module hook 'hook-mako.codegen.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
-38233 INFO: Processing standard module hook 'hook-pygments.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
-40570 INFO: Processing standard module hook 'hook-zoneinfo.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
-42985 INFO: Processing standard module hook 'hook-psycopg_binary.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
-46310 INFO: Processing standard module hook 'hook-certifi.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
-46818 INFO: Processing standard module hook 'hook-anyio.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
-48941 INFO: Processing standard module hook 'hook-keyring.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
-49711 INFO: Processing pre-safe-import-module hook 'hook-importlib_metadata.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
-49713 INFO: Setuptools: 'importlib_metadata' appears to be a setuptools-vendored copy - creating alias to 'setuptools._vendor.importlib_metadata'!
-49748 INFO: Processing standard module hook 'hook-setuptools._vendor.importlib_metadata.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
-49923 INFO: Processing pre-safe-import-module hook 'hook-zipp.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
-49924 INFO: Setuptools: 'zipp' appears to be a setuptools-vendored copy - creating alias to 'setuptools._vendor.zipp'!
-50389 INFO: Processing standard module hook 'hook-PySide6.QtSvg.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
-51363 INFO: Processing standard module hook 'hook-PySide6.QtWebEngineWidgets.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
-52177 INFO: Processing standard module hook 'hook-PySide6.QtPrintSupport.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
-52958 INFO: Processing standard module hook 'hook-PySide6.QtCharts.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
-53944 INFO: Processing standard module hook 'hook-PySide6.QtPdf.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
-54591 INFO: Processing standard module hook 'hook-PySide6.QtPdfWidgets.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
-56329 INFO: Processing standard module hook 'hook-xml.dom.domreg.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
-57457 INFO: Processing standard module hook 'hook-docx.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
-57853 INFO: Processing standard module hook 'hook-lxml.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
-58307 INFO: Processing standard module hook 'hook-lxml.etree.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
-60096 INFO: Analyzing hidden import 'keyring.backends.Windows'
-60242 INFO: Processing standard module hook 'hook-win32ctypes.core.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
-60823 INFO: Analyzing hidden import 'win32timezone'
-60824 ERROR: Hidden import 'win32timezone' not found
-60824 INFO: Analyzing hidden import 'sqlalchemy.dialects.sqlite'
-60956 INFO: Processing standard module hook 'hook-sqlite3.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
-61446 INFO: Analyzing hidden import 'logging.config'
-61496 INFO: Processing module hooks (post-graph stage)...
-61950 INFO: Processing standard module hook 'hook-difflib.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
-62189 INFO: Processing standard module hook 'hook-webbrowser.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
-62962 INFO: Processing standard module hook 'hook-lxml.isoschematron.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
-63158 INFO: Processing pre-safe-import-module hook 'hook-gi.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
-68159 INFO: Processing standard module hook 'hook-PySide6.QtOpenGLWidgets.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
-69983 INFO: Processing standard module hook 'hook-PySide6.QtOpenGL.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
-72423 INFO: Processing standard module hook 'hook-PySide6.QtPositioning.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
-73675 INFO: Processing standard module hook 'hook-PySide6.QtQuick.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
-74893 INFO: Processing standard module hook 'hook-PySide6.QtQml.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
-79106 WARNING: QtLibraryInfo(PySide6): QML plugin binary 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PySide6\\qml\\Qt\\labs\\assetdownloader\\qmlassetdownloaderprivateplugin.dll' does not exist!
-111721 INFO: Processing standard module hook 'hook-PySide6.QtQuickWidgets.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
-112479 INFO: Processing standard module hook 'hook-sqlalchemy.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
-112954 WARNING: Hidden import "pysqlite2" not found!
-112954 WARNING: Hidden import "MySQLdb" not found!
-113172 INFO: Processing standard module hook 'hook-lxml.objectify.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
-113173 INFO: Processing standard module hook 'hook-tzdata.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
-113720 INFO: Performing binary vs. data reclassification (3480 entries)
-156100 INFO: Looking for ctypes DLLs
-156128 INFO: Analyzing run-time hooks ...
-156134 INFO: Including run-time hook 'pyi_rth_pkgutil.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\rthooks'
-156141 INFO: Including run-time hook 'pyi_rth_inspect.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\rthooks'
-156150 INFO: Including run-time hook 'pyi_rth_multiprocessing.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\rthooks'
-156160 INFO: Including run-time hook 'pyi_rth_setuptools.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\rthooks'
-156166 INFO: Including run-time hook 'pyi_rth_pyside6.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\rthooks'
-156175 INFO: Processing pre-find-module-path hook 'hook-_pyi_rth_utils.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_find_module_path'
-156183 INFO: Processing standard module hook 'hook-_pyi_rth_utils.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
-156291 INFO: Creating base_library.zip...
-156309 INFO: Looking for dynamic libraries
-159772 INFO: Extra DLL search directories (AddDllDirectory): ['E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\shiboken6', 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\psycopg_binary.libs', 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\psycopg_binary.libs']
-159772 INFO: Extra DLL search directories (PATH): ['E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PySide6']
-164342 INFO: Warnings written to E:\Projects\Resume_generator_New\resume_ai_desktop\build\resume_ai\warn-resume_ai.txt
-164436 INFO: Graph cross-reference written to E:\Projects\Resume_generator_New\resume_ai_desktop\build\resume_ai\xref-resume_ai.html
-164566 INFO: checking PYZ
-164592 INFO: Building because toc changed
-164592 INFO: Building PYZ (ZlibArchive) E:\Projects\Resume_generator_New\resume_ai_desktop\build\resume_ai\PYZ-00.pyz
-165910 INFO: Building PYZ (ZlibArchive) E:\Projects\Resume_generator_New\resume_ai_desktop\build\resume_ai\PYZ-00.pyz completed successfully.
-165935 INFO: checking PKG
-165945 INFO: Building because E:\Projects\Resume_generator_New\resume_ai_desktop\build\resume_ai\PYZ-00.pyz changed
-165945 INFO: Building PKG (CArchive) ResumeAI.pkg
-166011 INFO: Building PKG (CArchive) ResumeAI.pkg completed successfully.
-166012 INFO: Bootloader E:\Projects\Resume_generator_New\resume_ai_desktop\.venv\Lib\site-packages\PyInstaller\bootloader\Windows-64bit-intel\runw.exe
-166012 INFO: checking EXE
-166058 INFO: Rebuilding EXE-00.toc because pkg is more recent
-166058 INFO: Building EXE from EXE-00.toc
-166058 INFO: Copying bootloader EXE to E:\Projects\Resume_generator_New\resume_ai_desktop\build\resume_ai\ResumeAI.exe
-166199 INFO: Copying icon to EXE
-166292 INFO: Copying 0 resources to EXE
-166292 INFO: Embedding manifest in EXE
-166381 INFO: Appending PKG archive to EXE
-166551 INFO: Fixing EXE headers
-167120 INFO: Building EXE from EXE-00.toc completed successfully.
-167173 INFO: checking COLLECT
-167213 INFO: Building COLLECT COLLECT-00.toc
-169657 INFO: Building COLLECT COLLECT-00.toc completed successfully.
-169732 INFO: Build complete! The results are available in: E:\Projects\Resume_generator_New\resume_ai_desktop\dist
+620 INFO: Appending 'datas' from .spec
+621 INFO: checking Analysis
+689 INFO: Building because excludes changed
+689 INFO: Looking for Python shared library...
+690 INFO: Using Python shared library: C:\Users\WangYushi\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\python312.dll
+690 INFO: Running Analysis Analysis-00.toc
+690 INFO: Target bytecode optimization level: 0
+690 INFO: Initializing module dependency graph...
+691 INFO: Initializing module graph hook caches...
+738 INFO: Analyzing modules for base_library.zip ...
+2280 INFO: Processing standard module hook 'hook-heapq.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+2408 INFO: Processing standard module hook 'hook-encodings.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+3902 INFO: Processing standard module hook 'hook-math.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+4120 INFO: Processing standard module hook 'hook-pickle.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+7486 INFO: Caching module dependency graph...
+7524 INFO: Analyzing E:\Projects\Resume_generator_New\resume_ai_desktop\app\main.py
+7943 INFO: Processing standard module hook 'hook-multiprocessing.util.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+8362 INFO: Processing standard module hook 'hook-xml.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+8961 INFO: Processing standard module hook 'hook-_ctypes.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+10453 INFO: Processing standard module hook 'hook-PySide6.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+10761 INFO: Processing standard module hook 'hook-shiboken6.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+10958 INFO: Processing standard module hook 'hook-PySide6.QtNetwork.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+13023 INFO: Processing standard module hook 'hook-PySide6.QtCore.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+14922 INFO: Processing standard module hook 'hook-PySide6.QtWebEngineCore.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+16272 INFO: Processing standard module hook 'hook-PySide6.QtGui.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+28193 INFO: Processing standard module hook 'hook-PySide6.QtWebChannel.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+29475 INFO: Processing standard module hook 'hook-PySide6.QtWidgets.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+31973 INFO: Processing standard module hook 'hook-sqlalchemy.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+32631 INFO: Processing standard module hook 'hook-platform.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+32650 INFO: Processing standard module hook 'hook-sysconfig.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+32996 INFO: Processing pre-safe-import-module hook 'hook-typing_extensions.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+32999 INFO: SetuptoolsInfo: initializing cached setuptools info...
+36857 INFO: Processing pre-safe-import-module hook 'hook-tomli.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+36859 INFO: Setuptools: 'tomli' appears to be a setuptools-vendored copy - creating alias to 'setuptools._vendor.tomli'!
+36878 INFO: Processing standard module hook 'hook-setuptools.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+36940 INFO: Processing pre-safe-import-module hook 'hook-distutils.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+37108 INFO: Processing pre-safe-import-module hook 'hook-jaraco.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+37110 INFO: Setuptools: 'jaraco' appears to be a partial setuptools-vendored copy - extending search paths to ['E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\jaraco', 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\setuptools\\_vendor\\jaraco']!
+37110 INFO: Processing pre-safe-import-module hook 'hook-jaraco.functools.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+37135 INFO: Processing pre-safe-import-module hook 'hook-more_itertools.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+37388 INFO: Processing standard module hook 'hook-_osx_support.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+37432 INFO: Processing pre-safe-import-module hook 'hook-packaging.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+38141 INFO: Processing pre-safe-import-module hook 'hook-jaraco.text.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+38143 INFO: Setuptools: 'jaraco.text' appears to be a setuptools-vendored copy - creating alias to 'setuptools._vendor.jaraco.text'!
+38160 INFO: Processing standard module hook 'hook-setuptools._vendor.jaraco.text.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+38162 INFO: Processing pre-safe-import-module hook 'hook-importlib_resources.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+38163 INFO: Processing pre-safe-import-module hook 'hook-jaraco.context.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+38678 INFO: Processing pre-safe-import-module hook 'hook-backports.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+38682 INFO: Setuptools: 'backports' appears to be a full setuptools-vendored copy - creating alias to 'setuptools._vendor.backports'!
+44223 INFO: Processing pre-safe-import-module hook 'hook-wheel.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+44224 INFO: Setuptools: 'wheel' appears to be a setuptools-vendored copy - creating alias to 'setuptools._vendor.wheel'!
+45120 INFO: Processing standard module hook 'hook-mako.codegen.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+45548 INFO: Processing standard module hook 'hook-pygments.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+48435 INFO: Processing standard module hook 'hook-zoneinfo.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+50272 INFO: Processing standard module hook 'hook-psycopg_binary.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+52441 INFO: Processing standard module hook 'hook-certifi.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+53031 INFO: Processing standard module hook 'hook-anyio.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+56033 INFO: Processing standard module hook 'hook-keyring.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+56761 INFO: Processing pre-safe-import-module hook 'hook-importlib_metadata.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+56762 INFO: Setuptools: 'importlib_metadata' appears to be a setuptools-vendored copy - creating alias to 'setuptools._vendor.importlib_metadata'!
+56791 INFO: Processing standard module hook 'hook-setuptools._vendor.importlib_metadata.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+56932 INFO: Processing pre-safe-import-module hook 'hook-zipp.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+56933 INFO: Setuptools: 'zipp' appears to be a setuptools-vendored copy - creating alias to 'setuptools._vendor.zipp'!
+57367 INFO: Processing standard module hook 'hook-PySide6.QtSvg.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+58027 INFO: Processing standard module hook 'hook-PySide6.QtWebEngineWidgets.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+59310 INFO: Processing standard module hook 'hook-PySide6.QtPrintSupport.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+60074 INFO: Processing standard module hook 'hook-PySide6.QtCharts.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+60935 INFO: Processing standard module hook 'hook-PySide6.QtPdf.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+61520 INFO: Processing standard module hook 'hook-PySide6.QtPdfWidgets.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+63141 INFO: Processing standard module hook 'hook-xml.dom.domreg.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+64306 INFO: Processing standard module hook 'hook-docx.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+64688 INFO: Processing standard module hook 'hook-lxml.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+65127 INFO: Processing standard module hook 'hook-lxml.etree.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+67070 INFO: Analyzing hidden import 'keyring.backends.Windows'
+67248 INFO: Processing standard module hook 'hook-win32ctypes.core.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+67758 INFO: Analyzing hidden import 'win32timezone'
+67758 ERROR: Hidden import 'win32timezone' not found
+67758 INFO: Analyzing hidden import 'sqlalchemy.dialects.sqlite'
+67857 INFO: Processing standard module hook 'hook-sqlite3.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+68308 INFO: Analyzing hidden import 'logging.config'
+68373 INFO: Processing module hooks (post-graph stage)...
+68851 INFO: Processing standard module hook 'hook-difflib.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+69108 INFO: Processing standard module hook 'hook-webbrowser.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+69927 INFO: Processing standard module hook 'hook-lxml.isoschematron.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+70039 INFO: Processing pre-safe-import-module hook 'hook-gi.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+76559 INFO: Processing standard module hook 'hook-PySide6.QtOpenGL.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+78981 INFO: Processing standard module hook 'hook-PySide6.QtOpenGLWidgets.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+79576 INFO: Processing standard module hook 'hook-PySide6.QtQuick.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+80512 INFO: Processing standard module hook 'hook-PySide6.QtQml.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+84491 WARNING: QtLibraryInfo(PySide6): QML plugin binary 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PySide6\\qml\\Qt\\labs\\assetdownloader\\qmlassetdownloaderprivateplugin.dll' does not exist!
+124997 INFO: Processing standard module hook 'hook-PySide6.QtPositioning.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+127989 INFO: Processing standard module hook 'hook-PySide6.QtQuickWidgets.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+129757 INFO: Processing standard module hook 'hook-sqlalchemy.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+130242 WARNING: Hidden import "pysqlite2" not found!
+130243 WARNING: Hidden import "MySQLdb" not found!
+130613 INFO: Processing standard module hook 'hook-lxml.objectify.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+130619 INFO: Processing standard module hook 'hook-tzdata.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+131553 INFO: Performing binary vs. data reclassification (3487 entries)
+182058 INFO: Looking for ctypes DLLs
+182088 INFO: Analyzing run-time hooks ...
+182096 INFO: Including run-time hook 'pyi_rth_pkgutil.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\rthooks'
+182110 INFO: Including run-time hook 'pyi_rth_inspect.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\rthooks'
+182129 INFO: Including run-time hook 'pyi_rth_multiprocessing.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\rthooks'
+182141 INFO: Including run-time hook 'pyi_rth_setuptools.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\rthooks'
+182147 INFO: Including run-time hook 'pyi_rth_pyside6.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\rthooks'
+182155 INFO: Processing pre-find-module-path hook 'hook-_pyi_rth_utils.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_find_module_path'
+182163 INFO: Processing standard module hook 'hook-_pyi_rth_utils.py' from 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+182294 INFO: Creating base_library.zip...
+182338 INFO: Looking for dynamic libraries
+185128 INFO: Extra DLL search directories (AddDllDirectory): ['E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\shiboken6', 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\psycopg_binary.libs', 'E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\psycopg_binary.libs']
+185128 INFO: Extra DLL search directories (PATH): ['E:\\Projects\\Resume_generator_New\\resume_ai_desktop\\.venv\\Lib\\site-packages\\PySide6']
+201855 INFO: Warnings written to E:\Projects\Resume_generator_New\resume_ai_desktop\build\resume_ai\warn-resume_ai.txt
+202206 INFO: Graph cross-reference written to E:\Projects\Resume_generator_New\resume_ai_desktop\build\resume_ai\xref-resume_ai.html
+202621 INFO: checking PYZ
+202678 INFO: Building because toc changed
+202679 INFO: Building PYZ (ZlibArchive) E:\Projects\Resume_generator_New\resume_ai_desktop\build\resume_ai\PYZ-00.pyz
+206069 INFO: Building PYZ (ZlibArchive) E:\Projects\Resume_generator_New\resume_ai_desktop\build\resume_ai\PYZ-00.pyz completed successfully.
+206156 INFO: checking PKG
+206165 INFO: Building because E:\Projects\Resume_generator_New\resume_ai_desktop\build\resume_ai\PYZ-00.pyz changed
+206165 INFO: Building PKG (CArchive) ResumeAI.pkg
+206277 INFO: Building PKG (CArchive) ResumeAI.pkg completed successfully.
+206279 INFO: Bootloader E:\Projects\Resume_generator_New\resume_ai_desktop\.venv\Lib\site-packages\PyInstaller\bootloader\Windows-64bit-intel\runw.exe
+206279 INFO: checking EXE
+206308 INFO: Rebuilding EXE-00.toc because pkg is more recent
+206309 INFO: Building EXE from EXE-00.toc
+206309 INFO: Copying bootloader EXE to E:\Projects\Resume_generator_New\resume_ai_desktop\build\resume_ai\ResumeAI.exe
+206443 INFO: Copying icon to EXE
+206544 INFO: Copying 0 resources to EXE
+206545 INFO: Embedding manifest in EXE
+206643 INFO: Appending PKG archive to EXE
+206873 INFO: Fixing EXE headers
+207625 INFO: Building EXE from EXE-00.toc completed successfully.
+207741 INFO: checking COLLECT
+207837 INFO: Removing dir E:\Projects\Resume_generator_New\resume_ai_desktop\dist\ResumeAI
+208825 INFO: Building COLLECT COLLECT-00.toc
+215674 INFO: Building COLLECT COLLECT-00.toc completed successfully.
+215888 INFO: Build complete! The results are available in: E:\Projects\Resume_generator_New\resume_ai_desktop\dist
 -- settings 
         1 file(s) copied.
         1 file(s) copied.
 .env copied 
 -- check 
-11/17/2026  03:21 PM        12,712,845 ResumeAI.exe
+12/04/2026  02:59 PM        12,723,470 ResumeAI.exe
 webengine process: yes 
 webengine resources: yes 
 page scripts: yes 

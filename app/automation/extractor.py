@@ -74,6 +74,18 @@ class Extraction:
     block_reason: str | None = None
     block_detail: str = ""
 
+    def external_apply_url(self) -> str | None:
+        """First employer apply / ATS link that leaves JobRight (and LinkedIn).
+
+        Used at save time without clicking Apply. On live JobRight pages the Apply
+        control is often a button with no href; the real URL is usually the
+        "Original Job Post" link (in apply_links) or an ATS href (ats_urls).
+        """
+        for link in [*self.apply_links, *self.ats_urls]:
+            if link.startswith(("http://", "https://")) and job_rules.site_of(link) not in ("jobright", "linkedin"):
+                return link
+        return None
+
     @property
     def form_only(self) -> bool:
         """An application form with no job description around it."""

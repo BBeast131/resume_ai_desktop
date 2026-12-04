@@ -22,6 +22,7 @@ from typing import Any, Literal, Protocol, TypeVar
 
 from app.automation import ats_api, chatgpt
 from app.automation import questions as site_questions
+from app.automation.candidate_facts import facts_lines
 from app.automation.chat_url import chat_id_from_url
 from app.automation.evidence import (
     STRONG_CONFIDENCE,
@@ -947,10 +948,7 @@ class Pipeline:
     @staticmethod
     def _external_link(page: Extraction) -> str | None:
         """The first apply link on a jobright page that leads off jobright (and not to LinkedIn)."""
-        for link in page.apply_links:
-            if link.startswith(("http://", "https://")) and site_of(link) not in ("jobright", "linkedin"):
-                return link
-        return None
+        return page.external_apply_url()
 
     async def _ats(self, urls: list[str]) -> list[Evidence]:
         """The posting from its ATS's public API, when one of these addresses is an ATS posting."""
@@ -1073,6 +1071,12 @@ class Pipeline:
     async def _generate(self, job: SavedJob, data: ReviewData) -> tuple[str, BrowserTab]:
         host = self.host
         assets = self.ctx.store.assets()
+        facts: list[str] | None = None
+        if self._questions or self.ctx.settings.write_cover_letter:
+            # Owner (2026-12-04): the platform profile's facts, so answers are never guesses or placeholders.
+            profile = await self.ctx.candidate_profile()
+            facts = facts_lines(profile)
+            host.log("Candidate facts: profile" if profile else "Candidate facts: profile not available (rules only)")
         prompt = compose_prompt(
             prompt_text=assets.prompt_text or "",
             original_resume_text=assets.original_resume_text,
@@ -1084,6 +1088,7 @@ class Pipeline:
             output_schema=self.ctx.output_schema,
             cover_letter=self.ctx.settings.write_cover_letter,
             questions=site_questions.prompt_section(self._questions) if self._questions else None,
+            candidate_facts=facts,
         )
 
         host.set_step(2, "Opening ChatGPT…")

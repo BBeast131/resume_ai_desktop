@@ -174,10 +174,12 @@ class Store:
         company: str | None,
         jd_text: str | None = None,
         confidence: float | None = None,
+        apply_url: str | None = None,
         now: datetime | None = None,
     ) -> SaveResult:
         """Save a job unless it is already saved or already generated."""
         at = now or utcnow()
+        apply = (apply_url or "").strip()[:2048] or None
         with self.database.session() as session:
             generated = session.scalar(select(GeneratedResume.id).where(GeneratedResume.url_key == url_key).limit(1))
             if generated:
@@ -191,6 +193,7 @@ class Store:
                 # Removed earlier and saved again: the same row comes back to the end of the queue.
                 existing.deleted_at = None
                 existing.url = url
+                existing.apply_url = apply
                 existing.source_site = source_site
                 existing.role = role
                 existing.company = company
@@ -208,6 +211,7 @@ class Store:
             job = SavedJob(
                 url=url,
                 url_key=url_key,
+                apply_url=apply,
                 source_site=source_site,
                 role=role,
                 company=company,

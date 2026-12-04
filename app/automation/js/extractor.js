@@ -1678,6 +1678,10 @@
     return value;
   }
 
+  // JobRight's detail pane: the employer ATS link is often labeled "Original Job Post"
+  // (class index_origin__*), not "Apply". Apply itself is usually a button with no href.
+  const ORIGIN_POST_RE = /\boriginal job post\b/i;
+
   function collectApplyLinks(doc, ctx) {
     const links = [];
     for (const anchor of Array.from(doc.querySelectorAll('a[href]')).slice(0, 3000)) {
@@ -1688,7 +1692,8 @@
       const hooks = classAndId(anchor) + ' ' + (anchor.getAttribute('data-testid') || '');
       const byText = label.length <= 60 && APPLY_TEXT_RE.test(label);
       const byHook = /(^|[^a-z])apply/i.test(hooks) && label.length <= 60;
-      if (!byText && !byHook) continue;
+      const byOrigin = ORIGIN_POST_RE.test(label) || /(?:^|[^a-z])origin(?:[^a-z]|$)/i.test(hooks);
+      if (!byText && !byHook && !byOrigin) continue;
       if (links.indexOf(href) === -1) links.push(href);
       if (links.length >= MAX_APPLY_LINKS) break;
     }

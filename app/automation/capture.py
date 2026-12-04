@@ -81,6 +81,7 @@ async def capture_job(page: QWebEnginePage, opener_url: str, store: Store, api: 
     if source not in ("jobright", "hiring_cafe"):
         source = "other"
 
+    apply = extraction.external_apply_url()
     result = store.add_saved_job(
         url=extraction.url[:2048],
         url_key=url_key(extraction.url),
@@ -89,6 +90,7 @@ async def capture_job(page: QWebEnginePage, opener_url: str, store: Store, api: 
         company=company[:160] or None,
         jd_text=decision.jd_text,
         confidence=check.confidence,
+        apply_url=apply,
     )
     log.info("capture.done outcome=%s source=%s jd_length=%d", result.outcome, source, len(extraction.jd_text))
     if not result.saved:

@@ -275,7 +275,13 @@ class JobSearchPage(QWidget):
         self, draft: ManualDraft, role: str, company: str, jd_text: str, view: BrowserTab | None = None
     ) -> ManualSaveResult:
         result = save_manual(
-            self.ctx.store, url=draft.url, role=role, company=company, jd_text=jd_text, confidence=draft.confidence
+            self.ctx.store,
+            url=draft.url,
+            role=role,
+            company=company,
+            jd_text=jd_text,
+            confidence=draft.confidence,
+            apply_url=draft.apply_url,
         )
         self.toasts.show(result.toast, result.kind)
         if result.saved:

@@ -50,6 +50,8 @@ class SavedJob(Base):
     url: Mapped[str] = mapped_column(Text, nullable=False)
     #: The URL reduced to what identifies the job; what "already saved" compares.
     url_key: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    #: Employer apply page when known (e.g. scraped from JobRight Apply links); local only.
+    apply_url: Mapped[str | None] = mapped_column(Text)
     role: Mapped[str | None] = mapped_column(Text)
     company: Mapped[str | None] = mapped_column(Text)
     #: jobright's own description, kept because the real job site is sometimes a bare form.

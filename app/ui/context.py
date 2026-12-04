@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import time
 import traceback
 from collections.abc import Callable, Coroutine
 from dataclasses import dataclass, field
@@ -77,6 +78,9 @@ class AppContext:
     #: Checks ChatGPT's reply against the resume format, on this PC: {ok, resume, repaired, issues}.
     check_resume: Callable[[str], dict[str, Any]] = field(default=lambda raw: parse_resume_payload(raw).as_dict())
     online: bool = False
+    #: The web app's applicant profile (in memory only, refreshed every few minutes) for the ChatGPT prompt.
+    applicant_profile: dict[str, Any] | None = None
+    profile_fetched_at: float = 0.0
     #: Called with "jobs", "resumes" or "status" after the local data changed.
     listeners: list[Callable[[str], None]] = field(default_factory=list)
 
@@ -84,6 +88,21 @@ class AppContext:
         """Tell the open pages (badges, dashboard) and the sync scheduler that local data changed."""
         for listener in list(self.listeners):
             listener(kind)
+
+    async def candidate_profile(self, max_age: float = 600.0, timeout: float = 8.0) -> dict[str, Any] | None:
+        """The applicant profile for the prompt's CANDIDATE FACTS. The last copy when the web app does not answer."""
+        now = time.monotonic()
+        if self.applicant_profile is not None and now - self.profile_fetched_at < max_age:
+            return self.applicant_profile
+        try:
+            data = await asyncio.wait_for(self.api.get_profile(), timeout)
+        except (ApiError, TimeoutError, AttributeError):
+            log.info("profile.fetch_failed cached=%s", self.applicant_profile is not None)
+            return self.applicant_profile
+        if isinstance(data, dict):
+            self.applicant_profile = data
+            self.profile_fetched_at = now
+        return self.applicant_profile
 
     @property
     def candidate_name(self) -> str:

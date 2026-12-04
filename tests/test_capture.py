@@ -26,6 +26,7 @@ async def test_a_jobright_detail_page_is_saved_with_jobrights_description(web_pa
     assert result.saved and result.kind == "success" and result.toast.startswith("Saved: ")
     job = store.list_saved_jobs()[0]
     assert job.source_site == "jobright" and job.url == "https://jobright.ai/jobs/info/abc123"
+    assert job.apply_url == "https://boards.greenhouse.io/initech/jobs/4012345"
     assert job.jd_text and len(job.jd_text) > 100  # kept: the real site may be a bare form
     assert job.role and job.company and f"{job.role} at {job.company}" in result.toast
     assert job.extraction_confidence == 0.9

@@ -61,6 +61,7 @@ def compose_prompt(
     output_schema: str,
     cover_letter: bool = False,
     questions: Sequence[str] | None = None,
+    candidate_facts: Sequence[str] | None = None,
 ) -> str:
     """Build the message for a resume generation.
 
@@ -102,6 +103,10 @@ def compose_prompt(
     if job_url:
         parts += ["TARGET JOB URL", job_url, ""]
 
+    if candidate_facts:
+        # The profile's facts and the candidate's answer rules (candidate_facts.py), for the cover
+        # letter and the application questions.
+        parts += list(candidate_facts)
     parts += [
         "GENERATE COVER LETTER",
         "true" if cover_letter else "false",

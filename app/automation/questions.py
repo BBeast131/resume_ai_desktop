@@ -294,7 +294,8 @@ def prompt_section(questions: list[Question]) -> list[str]:
         " the candidate would submit: for a question with options, exactly one option text copied as written (for"
         " multiple choice, the fitting options separated by '; '); for free text, a specific first-person answer"
         " built from the resume and this job (2-4 sentences unless the question asks for a number, date or short"
-        " fact). Never invent employers, degrees, certifications or numbers.",
+        " fact). Never invent employers, degrees, certifications or numbers. Follow CANDIDATE FACTS and ANSWER RULES"
+        ' above; never write a placeholder such as "Candidate confirmation required": every answer is submitted as written.',
         "<<<QUESTIONS_BEGIN>>>",
     ]
     for index, question in enumerate(questions, 1):

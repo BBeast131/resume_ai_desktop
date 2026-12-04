@@ -212,3 +212,64 @@ def test_retry_message_carries_no_resume_or_job_text():
     assert "JOB_DESCRIPTION" not in message
     assert ORIGINAL_RESUME_PLACEHOLDER not in message
     assert len(message) < 500
+
+
+def test_candidate_facts_go_before_the_cover_letter_and_questions() -> None:
+    from app.automation.candidate_facts import facts_lines
+
+    facts = facts_lines(
+        {"address": {"city": "Austin", "state": "TX"}, "workAuthorization": {"requiresSponsorship": "no"}}
+    )
+    text = compose_prompt(
+        prompt_text="P",
+        original_resume_text=None,
+        candidate_name="Ada",
+        role="Engineer",
+        company="Acme",
+        job_url="",
+        jd_text="JD",
+        output_schema="{}",
+        cover_letter=True,
+        questions=["APPLICATION QUESTIONS", "1. Sponsorship?"],
+        candidate_facts=facts,
+    )
+    assert text.index("CANDIDATE FACTS") < text.index("GENERATE COVER LETTER") < text.index("APPLICATION QUESTIONS")
+    assert "Needs visa sponsorship now or in the future: No" in text
+    assert "Not currently employed" in text
+    assert "150000 - 180000" in text and "ONE amount" in text
+    # Without facts the prompt is unchanged (the extension's prompt, character for character).
+    plain = compose_prompt(
+        prompt_text="P",
+        original_resume_text=None,
+        candidate_name="Ada",
+        role="",
+        company="",
+        job_url="",
+        jd_text="JD",
+        output_schema="{}",
+    )
+    assert "CANDIDATE FACTS" not in plain
+
+
+def test_facts_leave_out_contact_details_and_handle_an_empty_profile() -> None:
+    from app.automation.candidate_facts import facts_lines
+
+    lines = "\n".join(
+        facts_lines(
+            {
+                "personal": {"email": "ada@example.org", "phone": "5550100", "dateOfBirth": "1990-01-01"},
+                "address": {"street1": "1 Main St", "city": "Austin"},
+                "selfIdentification": {"race": ["white"]},
+                "source": {"jobSource": "linkedin", "referrerName": "Bob"},
+            }
+        )
+    )
+    assert (
+        "ada@example.org" not in lines and "5550100" not in lines and "1 Main St" not in lines and "1990" not in lines
+    )
+    assert "white" not in lines.lower()
+    assert "LinkedIn" in lines and "Bob" in lines and "referred by an employee" not in lines
+    empty = "\n".join(facts_lines(None))
+    assert (
+        "ANSWER RULES" in empty and "Candidate confirmation required" in empty
+    )  # named only as a forbidden placeholder

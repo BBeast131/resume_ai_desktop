@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import logging
 import time
+from datetime import datetime
+from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
+    QFileDialog,
     QHBoxLayout,
     QHeaderView,
     QLineEdit,
@@ -30,6 +33,7 @@ from app.automation.manual_save import (
 from app.browser.browser import plain_tip
 from app.services.provider import DataProvider, JobRow
 from app.ui.context import AppContext
+from app.ui.dialogs import open_folder
 from app.ui.widgets.common import (
     EmptyState,
     Modal,
@@ -262,6 +266,10 @@ class SavedJobsPage(QWidget):
         self.clear_selection.setToolTip("Untick every job")
         self.clear_selection.clicked.connect(lambda: self._set_checked(set()))
         bar.addWidget(self.clear_selection)
+        self.export_links = button("Export Saved jobs", "soft", "download")
+        self.export_links.setToolTip("Save the job links currently shown as a .txt file")
+        self.export_links.clicked.connect(self._export_links)
+        bar.addWidget(self.export_links)
         self.remove_selected = button("Remove selected", "danger", "trash")
         self.remove_selected.setToolTip("Remove every ticked job from Saved Jobs")
         self.remove_selected.clicked.connect(self._remove_selected)
@@ -500,6 +508,33 @@ class SavedJobsPage(QWidget):
         QGuiApplication.clipboard().setText(url)
         self.toasts.show("Job URL copied", "success")
 
+    def showing_urls(self) -> list[str]:
+        """Export links for currently shown jobs: employer apply URL when known, else job.url."""
+        return [url for job in self.rows if (url := job.export_url())]
+
+    def _export_links(self) -> None:
+        """Write the currently shown job links to a local .txt file (one URL per line)."""
+        urls = self.showing_urls()
+        if not urls or self.provider.read_only:
+            return
+        suggested = str(self.ctx.settings.downloads_dir / f"{datetime.now().strftime('%Y-%m-%d')}.txt")
+        target, _ = QFileDialog.getSaveFileName(self, "Export Saved jobs", suggested, "Text files (*.txt)")
+        if not target:
+            return
+        path = Path(target)
+        try:
+            path.write_text("\n".join(urls) + "\n", encoding="utf-8")
+        except OSError:
+            self.toasts.show("The file could not be written there.", "error")
+            return
+        plural = "s" if len(urls) != 1 else ""
+        self.toasts.show(
+            f"Saved {len(urls)} link{plural}: {path.name}",
+            "success",
+            "Open folder",
+            lambda: open_folder(path.parent),
+        )
+
     # -- ticking jobs ---------------------------------------------------------------
 
     def selected_ids(self) -> list[str]:
@@ -569,6 +604,7 @@ class SavedJobsPage(QWidget):
         )
         self.selected_count.setText(f"{count} selected" if count else "Tick jobs to remove several at once")
         self.clear_selection.setVisible(count > 0)
+        self.export_links.setEnabled(bool(self.showing_urls()))
         self.remove_selected.setEnabled(count > 0)
         self.remove_selected.setText(f"Remove selected ({count})" if count else "Remove selected")
 

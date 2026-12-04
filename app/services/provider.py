@@ -57,6 +57,12 @@ class JobRow:
     shared: bool = False
     #: Why a generation run skipped it (it stays in the list); None when not skipped.
     skip_reason: str | None = None
+    #: Employer apply page when known (JobRight scrape); None falls back to `url`.
+    apply_url: str | None = None
+
+    def export_url(self) -> str:
+        """Link to write when exporting: prefer the employer apply page."""
+        return (self.apply_url or self.url or "").strip()
 
 
 def resume_row(resume: GeneratedResume, *, light: bool = False) -> ResumeRow:
@@ -93,6 +99,7 @@ def job_row(job: SavedJob) -> JobRow:
         created_at=job.created_at,
         shared=bool(job.shared),
         skip_reason=job.skip_reason,
+        apply_url=job.apply_url,
     )
 
 

@@ -52,6 +52,18 @@ class FakeApi(FakeServer):
             "profile": {"id": ACCOUNT, "fullName": "Anthony Fox", "email": "a@example.com", "role": self.account_role}
         }
 
+    #: The web app's applicant profile (GET /api/profile).
+    profile_reply: dict[str, Any] = {
+        "address": {"city": "Austin", "state": "TX"},
+        "workAuthorization": {"requiresSponsorship": "no"},
+    }
+    profile_calls = 0
+
+    async def get_profile(self) -> dict[str, Any]:
+        self._check()
+        self.profile_calls += 1
+        return dict(self.profile_reply)
+
     async def get_config(self) -> dict[str, Any]:
         self._check()
         return {"outputSchema": SCHEMA_TEXT, "limits": {"jobDescriptionMin": 100}, "groqAvailable": True}

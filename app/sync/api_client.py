@@ -118,6 +118,10 @@ class WebApi:
         data = await self._json("GET", "/api/account")
         return dict(data or {})
 
+    async def get_profile(self) -> dict[str, Any]:
+        """The applicant profile saved on the web app (GET /api/profile). Kept in memory only."""
+        return dict(await self._json("GET", "/api/profile") or {})
+
     # -- desktop ---------------------------------------------------------------
 
     async def get_config(self) -> dict[str, Any]:

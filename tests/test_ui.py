@@ -403,6 +403,57 @@ def test_saved_jobs_select_all_shift_range_and_search(window, ctx, monkeypatch):
     assert len(page.selected_ids()) == 1 and page.selected_count.text() == "1 selected"
 
 
+def test_saved_jobs_export_links_writes_shown_urls(window, ctx, monkeypatch, tmp_path):
+    from datetime import datetime
+
+    from app.automation.manual_save import save_typed_job
+
+    add_job(ctx.store, 1, now=utc(2026, 10, 1), apply_url="https://boards.greenhouse.io/acme/jobs/1")
+    add_job(ctx.store, 2, now=utc(2026, 10, 2))
+    save_typed_job(
+        ctx.store,
+        url="",
+        role="Hand Role",
+        company="Hand Co",
+        jd_text="x" * 120,
+    )
+    window.show_page("saved_jobs")
+    page = window.saved_jobs
+    assert page.export_links.isVisible() and page.export_links.isEnabled()
+    # Prefer employer apply_url when present; otherwise the saved job.url.
+    assert page.showing_urls() == [
+        "https://boards.greenhouse.io/acme/jobs/1",
+        "https://jobright.ai/jobs/info/2",
+    ]
+
+    page.search.setText("Company 2")
+    page.refresh()
+    assert page.showing_urls() == ["https://jobright.ai/jobs/info/2"]
+
+    out = tmp_path / "export.txt"
+    monkeypatch.setattr(
+        "app.ui.pages.saved_jobs.QFileDialog.getSaveFileName",
+        lambda *_args, **_kwargs: (str(out), "Text files (*.txt)"),
+    )
+    page.export_links.click()
+    assert out.read_text(encoding="utf-8") == "https://jobright.ai/jobs/info/2\n"
+    assert page.toasts.history[-1][0] == "success"
+    assert "1 link" in page.toasts.history[-1][1]
+
+    page.search.setText("")
+    page.refresh()
+    suggested = []
+    monkeypatch.setattr(
+        "app.ui.pages.saved_jobs.QFileDialog.getSaveFileName",
+        lambda _parent, _title, path, _filter: suggested.append(path) or (str(tmp_path / "all.txt"), ""),
+    )
+    page.export_links.click()
+    assert Path(suggested[0]).name == f"{datetime.now().strftime('%Y-%m-%d')}.txt"
+    assert (tmp_path / "all.txt").read_text(encoding="utf-8") == (
+        "https://boards.greenhouse.io/acme/jobs/1\nhttps://jobright.ai/jobs/info/2\n"
+    )
+
+
 def test_check_duplicates_button_removes_and_reports(window, ctx):
     add_resume(ctx.store, 9, company="Globex", role="Platform Engineer")
     add_job(ctx.store, 1, now=utc(2026, 10, 1), company="Acme", role="Engineer")

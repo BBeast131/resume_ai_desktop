@@ -55,6 +55,8 @@ class ManualDraft:
     company: str = ""
     jd_text: str = ""
     confidence: float | None = None
+    #: Employer apply page scraped from the listing (JobRight Apply links); never clicked.
+    apply_url: str | None = None
     #: Why this page cannot be saved at all (a toast); None when it can.
     refused: str | None = None
     #: Why the user should look before saving (shown in the dialog); None when all is clear.
@@ -128,6 +130,7 @@ async def read_manual(page: QWebEnginePage, api: WebApi) -> ManualDraft:
         company=company.strip()[:160],
         jd_text=jd_text,
         confidence=check.confidence,
+        apply_url=extraction.external_apply_url(),
         doubt=doubt,
     )
     if doubt is None and not draft.complete:
@@ -151,6 +154,7 @@ def save_manual(
     company: str,
     jd_text: str,
     confidence: float | None = None,
+    apply_url: str | None = None,
 ) -> ManualSaveResult:
     """Add the job to Saved Jobs, exactly like an auto-mode save (it syncs and generates the same way)."""
     role, company, jd_text = role.strip(), company.strip(), jd_text.strip()
@@ -164,6 +168,7 @@ def save_manual(
         company=company[:160],
         jd_text=jd_text,
         confidence=confidence,
+        apply_url=apply_url,
     )
     log.info("manual.save outcome=%s source=%s jd_length=%d", result.outcome, source_for(url), len(jd_text))
     if result.outcome == "duplicate_generated":
